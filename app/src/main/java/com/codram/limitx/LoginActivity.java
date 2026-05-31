@@ -2,7 +2,6 @@ package com.codram.limitx;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.CheckBox;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
@@ -21,7 +20,6 @@ import retrofit2.Response;
 public class LoginActivity extends AppCompatActivity {
     private SessionManager sessionManager;
     private TextInputEditText etUser, etPassword;
-    private CheckBox cbRemember;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,16 +27,20 @@ public class LoginActivity extends AppCompatActivity {
 
         sessionManager = new SessionManager(this);
 
-        if (sessionManager.isKeepLoggedIn() && sessionManager.getToken() != null) {
+        if (sessionManager.getToken() != null) {
             goToMain();
             return;
         }
 
         setContentView(R.layout.activity_login);
 
+        // Mostrar aviso si fue redirigido por token expirado
+        if (getIntent().getBooleanExtra("SESSION_EXPIRED", false)) {
+            Toast.makeText(this, "Tu sesión ha expirado. Inicia sesión de nuevo.", Toast.LENGTH_LONG).show();
+        }
+
         etUser = findViewById(R.id.etUser);
         etPassword = findViewById(R.id.etPassword);
-        cbRemember = findViewById(R.id.cbRemember);
         MaterialButton btnEnter = findViewById(R.id.btnEnter);
         TextView tvGoToRegister = findViewById(R.id.tvGoToRegister);
 
@@ -65,7 +67,6 @@ public class LoginActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null) {
                     String token = response.body().getAccessToken();
                     sessionManager.saveToken(token);
-                    sessionManager.setKeepLoggedIn(cbRemember.isChecked());
 
                     // Obtener datos del usuario para guardar el ID
                     ApiClient.getService().getMe("Bearer " + token).enqueue(new Callback<UsuarioResponse>() {
