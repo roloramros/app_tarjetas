@@ -8,7 +8,6 @@ public class SessionManager {
     private static final String KEY_TOKEN = "auth_token";
     private static final String KEY_USERNAME = "username";
     private static final String KEY_USER_ID = "user_id";
-    private static final String KEY_KEEP_LOGGED_IN = "keep_logged_in";
     private static final String KEY_SORT_ORDER = "sort_order";
     private static final String KEY_SUBSCRIPTION_ACTIVE = "subscription_active";
     private static final String KEY_PHONE_NUMBER = "phone_number";
@@ -49,14 +48,6 @@ public class SessionManager {
 
     public String getUserId() {
         return prefs.getString(KEY_USER_ID, null);
-    }
-
-    public void setKeepLoggedIn(boolean keep) {
-        prefs.edit().putBoolean(KEY_KEEP_LOGGED_IN, keep).apply();
-    }
-
-    public boolean isKeepLoggedIn() {
-        return prefs.getBoolean(KEY_KEEP_LOGGED_IN, false);
     }
 
     public void clearSession() {
