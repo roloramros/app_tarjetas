@@ -130,33 +130,77 @@ public class LoginActivity extends AppCompatActivity {
             String[] parts = token.split("\\.");
             if (parts.length < 2) return;
 
-            String payloadJson = new String(
-                android.util.Base64.decode(
-                    parts[1],
-                    android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING
-                )
+            // Decodificar payload Base64url
+            byte[] decodedBytes = android.util.Base64.decode(
+                parts[1],
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING
             );
+            String payloadJson = new String(decodedBytes, "UTF-8");
+
+            android.util.Log.d("JWT_CLAIMS", "Payload: " + payloadJson);
 
             org.json.JSONObject payload = new org.json.JSONObject(payloadJson);
 
-            if (payload.has("suscripcion_activa")) {
+            // Guardar suscripcion_activa
+            if (payload.has("suscripcion_activa") && !payload.isNull("suscripcion_activa")) {
                 sessionManager.setSubscriptionActive(payload.getBoolean("suscripcion_activa"));
             }
 
+            // Guardar suscripcion_hasta — intentar múltiples formatos
             if (payload.has("suscripcion_hasta") && !payload.isNull("suscripcion_hasta")) {
                 String fechaStr = payload.getString("suscripcion_hasta");
-                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(
-                    "yyyy-MM-dd'T'HH:mm:ss",
-                    java.util.Locale.getDefault()
-                );
-                java.util.Date fecha = sdf.parse(fechaStr);
-                if (fecha != null) {
-                    sessionManager.saveSubscriptionUntil(fecha.getTime());
+                android.util.Log.d("JWT_CLAIMS", "suscripcion_hasta raw: " + fechaStr);
+
+                long timestampMs = parsearFechaIso(fechaStr);
+                if (timestampMs > 0) {
+                    sessionManager.saveSubscriptionUntil(timestampMs);
+                    android.util.Log.d("JWT_CLAIMS", "suscripcion_hasta guardada: " + timestampMs);
+                } else {
+                    android.util.Log.e("JWT_CLAIMS", "No se pudo parsear la fecha: " + fechaStr);
                 }
             }
 
         } catch (Exception e) {
-            e.printStackTrace();
+            android.util.Log.e("JWT_CLAIMS", "Error extrayendo claims: " + e.getMessage());
         }
+    }
+
+    /**
+     * Intenta parsear una fecha ISO 8601 con múltiples formatos.
+     * Devuelve el timestamp en milisegundos, o 0 si ningún formato funciona.
+     */
+    private long parsearFechaIso(String fechaStr) {
+        if (fechaStr == null || fechaStr.isEmpty()) return 0;
+
+        // Lista de formatos a intentar en orden
+        String[] formatos = {
+            "yyyy-MM-dd'T'HH:mm:ss",           // "2024-01-15T10:30:00"
+            "yyyy-MM-dd'T'HH:mm:ssZ",           // "2024-01-15T10:30:00+0000"
+            "yyyy-MM-dd'T'HH:mm:ssXXX",         // "2024-01-15T10:30:00+00:00"
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",        // "2024-01-15T10:30:00.000"
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",       // "2024-01-15T10:30:00.000+0000"
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",     // "2024-01-15T10:30:00.000+00:00"
+            "yyyy-MM-dd"                         // "2024-01-15" fallback mínimo
+        };
+
+        // Normalizar "Z" al final → "+0000" para compatibilidad con SimpleDateFormat
+        String fechaNormalizada = fechaStr.endsWith("Z")
+            ? fechaStr.replace("Z", "+0000")
+            : fechaStr;
+
+        for (String formato : formatos) {
+            try {
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(
+                    formato, java.util.Locale.getDefault());
+                sdf.setLenient(false);
+                java.util.Date fecha = sdf.parse(fechaNormalizada);
+                if (fecha != null) {
+                    return fecha.getTime();
+                }
+            } catch (Exception ignored) {
+                // Intentar el siguiente formato
+            }
+        }
+        return 0;
     }
 }

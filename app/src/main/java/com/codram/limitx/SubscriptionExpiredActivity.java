@@ -84,10 +84,14 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
             mostrarCirculo(progressCircle, tvDiasNumero, tvDiasLabel, tvDiasSubtitulo, diasRestantes);
 
             // Fecha de vencimiento
-            String fechaStr = new SimpleDateFormat("dd/MM/yyyy", new Locale("es", "ES"))
-                .format(new Date(hasta));
-            tvFechaVence.setText("Vence el " + fechaStr);
-            tvFechaVence.setVisibility(View.VISIBLE);
+            if (hasta > 0) {
+                String fechaStr = new SimpleDateFormat("dd/MM/yyyy", new Locale("es", "ES"))
+                    .format(new Date(hasta));
+                tvFechaVence.setText("Vence el " + fechaStr);
+                tvFechaVence.setVisibility(View.VISIBLE);
+            } else {
+                tvFechaVence.setVisibility(View.GONE);
+            }
 
         } else {
             // — Modo vencida —
