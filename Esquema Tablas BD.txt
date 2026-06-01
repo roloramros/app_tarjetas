@@ -1,5 +1,5 @@
 Cambiar Version:
-sudo -u postgres psql -d limittx_bd -c "UPDATE public.app_version SET version = '1.3';"
+sudo -u postgres psql -d limittx_bd -c "UPDATE public.app_version SET version = '1.4';"
 .setMessage("Hay una nueva actualización: LimiTx v1.3. Por favor, descarga la última versión.\n\n📌 Novedades:\n• Se añade la opción de mostrar el QR al dejar presionada una tarjeta\n• En el historial de transacciones se muestra el salfo actual de la tarjeta")
 
 

@@ -10,7 +10,6 @@ import com.codram.limitx.data.api.ApiClient;
 import com.codram.limitx.data.api.LoginRequest;
 import com.codram.limitx.data.api.TokenResponse;
 import com.codram.limitx.data.api.UsuarioResponse;
-import com.codram.limitx.data.sync.SyncScheduler;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import retrofit2.Call;
@@ -100,7 +99,6 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void goToMain() {
-        SyncScheduler.scheduleSync(this);
         Intent intent = new Intent(this, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);

@@ -21,13 +21,6 @@ import com.codram.limitx.data.LimiTxRepository;
 import com.codram.limitx.data.api.ApiClient;
 import com.codram.limitx.data.api.AppVersionResponse;
 import com.codram.limitx.data.local.entity.TarjetaEntity;
-import com.codram.limitx.utils.ConnectivityHelper;
-import androidx.work.ExistingWorkPolicy;
-import androidx.work.OneTimeWorkRequest;
-import androidx.work.WorkInfo;
-import androidx.work.WorkManager;
-import com.codram.limitx.data.sync.SyncScheduler;
-import com.codram.limitx.data.sync.SyncWorker;
 import com.google.android.material.navigation.NavigationView;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
@@ -47,7 +40,6 @@ public class MainActivity extends AppCompatActivity {
     private TabLayout tabLayout;
     private TarjetasPagerAdapter pagerAdapter;
     private TextView tvSaldoTotal;
-    private TextView tvOfflineBanner;
     private SessionManager sessionManager;
     private LimiTxRepository repository;
     private DrawerLayout drawerLayout;
@@ -70,7 +62,6 @@ public class MainActivity extends AppCompatActivity {
         viewPager = findViewById(R.id.viewPager);
         tabLayout = findViewById(R.id.tabLayout);
         tvSaldoTotal = findViewById(R.id.tvSaldoTotal);
-        tvOfflineBanner = findViewById(R.id.tvOfflineBanner);
         drawerLayout = findViewById(R.id.drawerLayout);
         navigationView = findViewById(R.id.navigationView);
         
@@ -275,7 +266,6 @@ public class MainActivity extends AppCompatActivity {
                 listaTarjetasOriginal = new ArrayList<>(result);
                 String savedOrder = sessionManager.getSortOrder();
                 ordenarTarjetas(savedOrder);
-                actualizarBannerConectividad();
             }
 
             @Override
@@ -283,55 +273,6 @@ public class MainActivity extends AppCompatActivity {
                 showLoading(false);
             }
         });
-    }
-
-    private void actualizarBannerConectividad() {
-        boolean online = ConnectivityHelper.isOnline(this);
-        tvOfflineBanner.setVisibility(online ? View.GONE : View.VISIBLE);
-
-        // Si hay conexión, disparar sincronización si hay pendientes
-        if (online) {
-            dispararSyncSiHayPendientes();
-        }
-        
-        if (online && repository.haySincronizacionPendiente()) {
-            // Mostrar indicador de sincronización mientras trabaja el worker
-            tvOfflineBanner.setVisibility(View.VISIBLE);
-            tvOfflineBanner.setText("Sincronizando datos pendientes...");
-            tvOfflineBanner.setBackgroundColor(android.graphics.Color.parseColor("#4CAF50")); // Verde
-            
-            SyncScheduler.scheduleSync(this);
-            
-            // Observar el estado del trabajo para ocultar el banner al terminar
-            WorkManager.getInstance(this)
-                .getWorkInfosForUniqueWorkLiveData("limitx_sync")
-                .observe(this, workInfoList -> {
-                    if (workInfoList == null || workInfoList.isEmpty()) return;
-                    WorkInfo info = workInfoList.get(0);
-                    if (info.getState() == WorkInfo.State.SUCCEEDED) {
-                        tvOfflineBanner.setVisibility(View.GONE);
-                        tvOfflineBanner.setText("Sin conexión — mostrando datos guardados");
-                        tvOfflineBanner.setBackgroundColor(android.graphics.Color.parseColor("#FFC107"));
-                        loadTarjetas(); // Refrescar UI con datos sincronizados
-                    } else if (info.getState() == WorkInfo.State.FAILED) {
-                        tvOfflineBanner.setVisibility(View.GONE);
-                    }
-                });
-        }
-    }
-
-    private void dispararSyncSiHayPendientes() {
-        // Correr en background para no bloquear UI
-        new Thread(() -> {
-            boolean hayPendientes = repository.haySincronizacionPendiente();
-            if (hayPendientes) {
-                OneTimeWorkRequest syncWork = new OneTimeWorkRequest.Builder(SyncWorker.class)
-                        .addTag("sync_queue")
-                        .build();
-                WorkManager.getInstance(getApplicationContext())
-                        .enqueueUniqueWork("sync_pendientes", ExistingWorkPolicy.KEEP, syncWork);
-            }
-        }).start();
     }
 
     private void distribuirTarjetas() {
@@ -376,7 +317,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkVersion() {
-        String currentVersion = "1.3"; // Coincide con strings.xml
+        String currentVersion = "1.4"; // Coincide con strings.xml
         ApiClient.getService().getAppVersion().enqueue(new Callback<AppVersionResponse>() {
             @Override
             public void onResponse(Call<AppVersionResponse> call, Response<AppVersionResponse> response) {
@@ -398,7 +339,7 @@ public class MainActivity extends AppCompatActivity {
     private void showUpdateDialog() {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Actualización disponible")
-                .setMessage("Hay una nueva actualización: LimiTx v1.3. Por favor, descarga la última versión.\n\n📌 Novedades:\n• Se añade la opción de mostrar el QR al dejar presionada una tarjeta\n• En el historial de transacciones se muestra el saldo actual de la tarjeta")
+                .setMessage("Hay una nueva actualización: LimiTx v1.4. Por favor, descarga la última versión.\n\n📌 Novedades:\n• Se añade modo de trabajo offline \n• Cuando la app detecta conexión intenta sincronizar automaticamente los datos offline")
                 .setPositiveButton("Actualizar", (dialog, which) -> {
                     android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
                     intent.setData(android.net.Uri.parse("https://t.me/codram_software/10"));
