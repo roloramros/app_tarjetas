@@ -89,6 +89,9 @@ public class MainActivity extends AppCompatActivity {
                 AddTarjetaBottomSheet bottomSheet = new AddTarjetaBottomSheet();
                 bottomSheet.setOnTarjetaAddedListener(this::loadTarjetas);
                 bottomSheet.show(getSupportFragmentManager(), "AddTarjetaBottomSheet");
+            } else if (id == R.id.nav_licencia) {
+                Intent intent = new Intent(MainActivity.this, SubscriptionExpiredActivity.class);
+                startActivity(intent);
             } else if (id == R.id.nav_admin_users) {
                 Intent intent = new Intent(MainActivity.this, AdminUsuariosActivity.class);
                 startActivity(intent);

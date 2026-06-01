@@ -10,6 +10,10 @@
             android:icon="@android:drawable/ic_input_add"
             android:title="@string/action_add_card" />
         <item
+            android:id="@+id/nav_licencia"
+            android:icon="@android:drawable/ic_lock_idle_lock"
+            android:title="Mi Licencia" />
+        <item
             android:id="@+id/nav_admin_users"
             android:icon="@android:drawable/ic_menu_manage"
             android:title="Administrar Usuarios" />
