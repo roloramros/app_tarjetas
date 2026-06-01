@@ -11,6 +11,7 @@ public class SessionManager {
     private static final String KEY_SORT_ORDER = "sort_order";
     private static final String KEY_SUBSCRIPTION_ACTIVE = "subscription_active";
     private static final String KEY_PHONE_NUMBER = "phone_number";
+    private static final String KEY_SUBSCRIPTION_UNTIL = "subscription_until";
 
     private SharedPreferences prefs;
 
@@ -68,5 +69,22 @@ public class SessionManager {
 
     public boolean isSubscriptionActive() {
         return prefs.getBoolean(KEY_SUBSCRIPTION_ACTIVE, true); // Default to true or handle carefully
+    }
+
+    public void saveSubscriptionUntil(long timestampMs) {
+        prefs.edit().putLong(KEY_SUBSCRIPTION_UNTIL, timestampMs).apply();
+    }
+
+    public long getSubscriptionUntil() {
+        return prefs.getLong(KEY_SUBSCRIPTION_UNTIL, 0L);
+    }
+
+    public boolean isSubscriptionValid() {
+        long until = getSubscriptionUntil();
+        if (until == 0L) {
+            // Fallback for older users or initial states
+            return isSubscriptionActive();
+        }
+        return System.currentTimeMillis() < until;
     }
 }

@@ -27,6 +27,10 @@ public class LoginActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
 
         if (sessionManager.getToken() != null) {
+            if (!sessionManager.isSubscriptionValid()) {
+                goToSubscriptionExpired();
+                return;
+            }
             goToMain();
             return;
         }
@@ -66,6 +70,7 @@ public class LoginActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null) {
                     String token = response.body().getAccessToken();
                     sessionManager.saveToken(token);
+                    extraerYGuardarClaimsJwt(token);
 
                     // Obtener datos del usuario para guardar el ID
                     ApiClient.getService().getMe("Bearer " + token).enqueue(new Callback<UsuarioResponse>() {
@@ -77,13 +82,21 @@ public class LoginActivity extends AppCompatActivity {
                             } else {
                                 sessionManager.saveUsername(user);
                             }
-                            goToMain();
+                            if (!sessionManager.isSubscriptionValid()) {
+                                goToSubscriptionExpired();
+                            } else {
+                                goToMain();
+                            }
                         }
 
                         @Override
                         public void onFailure(Call<UsuarioResponse> call2, Throwable t) {
                             sessionManager.saveUsername(user); 
-                            goToMain();
+                            if (!sessionManager.isSubscriptionValid()) {
+                                goToSubscriptionExpired();
+                            } else {
+                                goToMain();
+                            }
                         }
                     });
                 } else {
@@ -102,5 +115,48 @@ public class LoginActivity extends AppCompatActivity {
         Intent intent = new Intent(this, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
+        finish();
+    }
+
+    private void goToSubscriptionExpired() {
+        Intent intent = new Intent(this, SubscriptionExpiredActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
+    }
+
+    private void extraerYGuardarClaimsJwt(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length < 2) return;
+
+            String payloadJson = new String(
+                android.util.Base64.decode(
+                    parts[1],
+                    android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING
+                )
+            );
+
+            org.json.JSONObject payload = new org.json.JSONObject(payloadJson);
+
+            if (payload.has("suscripcion_activa")) {
+                sessionManager.setSubscriptionActive(payload.getBoolean("suscripcion_activa"));
+            }
+
+            if (payload.has("suscripcion_hasta") && !payload.isNull("suscripcion_hasta")) {
+                String fechaStr = payload.getString("suscripcion_hasta");
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd'T'HH:mm:ss",
+                    java.util.Locale.getDefault()
+                );
+                java.util.Date fecha = sdf.parse(fechaStr);
+                if (fecha != null) {
+                    sessionManager.saveSubscriptionUntil(fecha.getTime());
+                }
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }
