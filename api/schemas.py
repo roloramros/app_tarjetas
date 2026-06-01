@@ -17,7 +17,7 @@ class UsuarioUpdate(UsuarioBase):
 
 class UsuarioResponse(UsuarioBase):
     id: uuid.UUID
-    suscripcion_activa: bool
+    suscripcion_activa: Optional[bool] = True
     suscripcion_hasta: Optional[datetime] = None
     last_login: Optional[datetime] = None
     fecha_creacion: Optional[datetime] = None

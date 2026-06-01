@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, update, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone, timedelta
@@ -23,6 +25,19 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="API Nueva App", version="1.0.0", lifespan=lifespan)
+
+import logging
+logger = logging.getLogger("uvicorn")
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    logger.error(f"Request Validation Error: {exc.errors()} | Body: {exc.body}")
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+@app.exception_handler(ResponseValidationError)
+async def response_validation_exception_handler(request, exc):
+    logger.error(f"Response Validation Error: {exc.errors()}")
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
 app.add_middleware(
     CORSMiddleware,
@@ -116,11 +131,18 @@ async def listar_usuarios(
     current_user: Usuario = Depends(get_current_user)
 ):
     # Join to get counts
-    query = select(
-        Usuario,
-        func.count(Tarjeta.id.distinct()).label("cantidad_tarjetas"),
-        func.count(Transaccion.id.distinct()).label("cantidad_transacciones")
-    ).outerjoin(Tarjeta).outerjoin(Tarjeta.transacciones).group_by(Usuario.id).order_by(Usuario.fecha_creacion.desc())
+    query = (
+        select(
+            Usuario,
+            func.count(Tarjeta.id.distinct()).label("cantidad_tarjetas"),
+            func.count(Transaccion.id.distinct()).label("cantidad_transacciones")
+        )
+        .select_from(Usuario)
+        .outerjoin(Usuario.tarjetas)
+        .outerjoin(Tarjeta.transacciones)
+        .group_by(Usuario.id)
+        .order_by(Usuario.fecha_creacion.desc())
+    )
     
     result = await db.execute(query)
     usuarios_con_conteo = []
@@ -131,6 +153,15 @@ async def listar_usuarios(
         usuarios_con_conteo.append(u_dict)
         
     return usuarios_con_conteo
+
+@app.get("/usuarios/me", response_model=UsuarioResponse)
+async def obtener_usuario_actual(
+    current_user: Usuario = Depends(get_current_user)
+):
+    import logging
+    logger = logging.getLogger("uvicorn")
+    logger.info(f"DEBUG: Returning user {current_user.id} - {current_user.nombre} - Activa: {current_user.suscripcion_activa}")
+    return current_user
 
 @app.get("/usuarios/{user_id}", response_model=UsuarioResponse)
 async def obtener_usuario(
@@ -200,12 +231,6 @@ async def obtener_estadisticas_globales(
     )
     result = await db.execute(stmt)
     return result.mappings().first()
-
-@app.get("/usuarios/me", response_model=UsuarioResponse)
-async def obtener_usuario_actual(
-    current_user: Usuario = Depends(get_current_user)
-):
-    return current_user
 
 # === CRUD Tarjetas ===
 @app.post("/tarjetas", response_model=TarjetaResponse, status_code=201)

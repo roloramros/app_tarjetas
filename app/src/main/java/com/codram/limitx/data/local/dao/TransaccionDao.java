@@ -34,4 +34,7 @@ public interface TransaccionDao {
 
     @Query("UPDATE transacciones SET monto = :monto, descripcion = :descripcion, fecha = :fecha WHERE id = :id")
     void actualizarCampos(String id, String monto, String descripcion, String fecha);
+
+    @Query("DELETE FROM transacciones")
+    void deleteAll();
 }

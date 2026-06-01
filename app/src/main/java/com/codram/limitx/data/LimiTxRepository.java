@@ -4,8 +4,12 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.codram.limitx.data.api.ApiClient;
+import com.codram.limitx.data.api.ApiService;
 import com.codram.limitx.data.api.TarjetaRequest;
+import com.codram.limitx.data.api.TarjetaResponse;
 import com.codram.limitx.data.api.TransaccionRequest;
+import com.codram.limitx.data.api.TransaccionResponse;
 import com.codram.limitx.data.api.TransaccionUpdate;
 import com.codram.limitx.data.sync.TransaccionUpdatePayload;
 import com.codram.limitx.data.local.AppDatabase;
@@ -14,10 +18,13 @@ import com.codram.limitx.data.local.entity.TarjetaEntity;
 import com.codram.limitx.data.local.entity.TransaccionEntity;
 import com.google.gson.Gson;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import retrofit2.Response;
 
 public class LimiTxRepository {
 
@@ -158,6 +165,84 @@ public class LimiTxRepository {
             db.transaccionDao().deleteByTarjeta(tarjetaId);
             queueSync("DELETE_TARJETA", tarjetaId, tarjetaId);
             mainHandler.post(() -> callback.onSuccess(null));
+        });
+    }
+
+    public void performFullSync(String token, Callback<Void> callback) {
+        executor.execute(() -> {
+            try {
+                ApiService api = ApiClient.getService();
+                String authHeader = "Bearer " + token;
+
+                // 1. PUSH: Procesar cola de sincronización
+                List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
+                for (SyncQueueEntity item : pendientes) {
+                    boolean success = false;
+                    try {
+                        if ("CREATE_TARJETA".equals(item.operacion)) {
+                            TarjetaRequest req = gson.fromJson(item.payload, TarjetaRequest.class);
+                            Response<TarjetaResponse> res = api.createTarjeta(authHeader, req).execute();
+                            if (res.isSuccessful()) success = true;
+                        } else if ("DELETE_TARJETA".equals(item.operacion)) {
+                            Response<Void> res = api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute();
+                            if (res.isSuccessful()) success = true;
+                        } else if ("CREATE_TRANSACCION".equals(item.operacion)) {
+                            TransaccionRequest req = gson.fromJson(item.payload, TransaccionRequest.class);
+                            Response<Void> res = api.crearTransaccion(authHeader, req).execute();
+                            if (res.isSuccessful()) success = true;
+                        } else if ("UPDATE_TRANSACCION".equals(item.operacion)) {
+                            TransaccionUpdatePayload p = gson.fromJson(item.payload, TransaccionUpdatePayload.class);
+                            TransaccionUpdate u = new TransaccionUpdate(new BigDecimal(p.monto), p.descripcion, p.fecha);
+                            Response<TransaccionResponse> res = api.actualizarTransaccion(authHeader, UUID.fromString(item.localId), u).execute();
+                            if (res.isSuccessful()) success = true;
+                        } else if ("DELETE_TRANSACCION".equals(item.operacion)) {
+                            Response<Void> res = api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute();
+                            if (res.isSuccessful()) success = true;
+                        }
+
+                        if (success) {
+                            db.syncQueueDao().delete(item);
+                        } else {
+                            mainHandler.post(() -> callback.onError("Error subiendo cambios. Sincronización abortada."));
+                            return;
+                        }
+                    } catch (Exception e) {
+                        mainHandler.post(() -> callback.onError("Fallo de conexión al subir cambios."));
+                        return;
+                    }
+                }
+
+                // 2. CLEAR: Limpiar tablas locales
+                db.tarjetaDao().deleteAll();
+                db.transaccionDao().deleteAll();
+
+                // 3. PULL: Descargar todo del servidor
+                Response<List<TarjetaResponse>> cardsRes = api.getTarjetas(authHeader).execute();
+                if (cardsRes.isSuccessful() && cardsRes.body() != null) {
+                    for (TarjetaResponse tRes : cardsRes.body()) {
+                        TarjetaEntity tEntity = TarjetaEntity.fromResponse(tRes);
+                        db.tarjetaDao().insertOrReplace(tEntity);
+
+                        // Descargar transacciones de esta tarjeta
+                        Response<List<TransaccionResponse>> txsRes = api.getTransacciones(authHeader, tRes.getId()).execute();
+                        if (txsRes.isSuccessful() && txsRes.body() != null) {
+                            for (TransaccionResponse txRes : txsRes.body()) {
+                                db.transaccionDao().insertOrReplace(TransaccionEntity.fromResponse(txRes));
+                            }
+                        }
+                        // Recalcular saldos localmente
+                        recalcularSaldosTarjeta(tEntity.id);
+                    }
+                } else {
+                    mainHandler.post(() -> callback.onError("Error descargando datos del servidor."));
+                    return;
+                }
+
+                mainHandler.post(() -> callback.onSuccess(null));
+
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Error general de sincronización: " + e.getMessage()));
+            }
         });
     }
 

@@ -153,6 +153,15 @@
                     android:layout_marginBottom="24dp"/>
 
                 <Button
+                    android:id="@+id/btnExpandirLicencia"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Expandir Licencia (30 días)"
+                    android:layout_marginBottom="8dp"
+                    android:backgroundTint="?attr/colorPrimary"
+                    android:textColor="@android:color/white"/>
+
+                <Button
                     android:id="@+id/btnEliminarUsuario"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

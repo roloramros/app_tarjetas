@@ -23,10 +23,13 @@ public class LoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        android.util.Log.d("JWT_CLAIMS", "LoginActivity onCreate iniciado");
 
         sessionManager = new SessionManager(this);
 
         if (sessionManager.getToken() != null) {
+            android.util.Log.d("JWT_CLAIMS", "Token encontrado, procesando claims...");
+            extraerYGuardarClaimsJwt(sessionManager.getToken());
             if (!sessionManager.isSubscriptionValid()) {
                 goToSubscriptionExpired();
                 return;
@@ -148,15 +151,22 @@ public class LoginActivity extends AppCompatActivity {
 
             // Guardar suscripcion_hasta — intentar múltiples formatos
             if (payload.has("suscripcion_hasta") && !payload.isNull("suscripcion_hasta")) {
-                String fechaStr = payload.getString("suscripcion_hasta");
-                android.util.Log.d("JWT_CLAIMS", "suscripcion_hasta raw: " + fechaStr);
+                Object fechaObj = payload.get("suscripcion_hasta");
+                long timestampMs = 0;
 
-                long timestampMs = parsearFechaIso(fechaStr);
+                if (fechaObj instanceof Number) {
+                    timestampMs = ((Number) fechaObj).longValue();
+                } else {
+                    String fechaStr = String.valueOf(fechaObj);
+                    android.util.Log.d("JWT_CLAIMS", "suscripcion_hasta raw: " + fechaStr);
+                    timestampMs = parsearFechaIso(fechaStr);
+                }
+
                 if (timestampMs > 0) {
                     sessionManager.saveSubscriptionUntil(timestampMs);
                     android.util.Log.d("JWT_CLAIMS", "suscripcion_hasta guardada: " + timestampMs);
                 } else {
-                    android.util.Log.e("JWT_CLAIMS", "No se pudo parsear la fecha: " + fechaStr);
+                    android.util.Log.e("JWT_CLAIMS", "No se pudo parsear la fecha: " + fechaObj);
                 }
             }
 
@@ -170,37 +180,62 @@ public class LoginActivity extends AppCompatActivity {
      * Devuelve el timestamp en milisegundos, o 0 si ningún formato funciona.
      */
     private long parsearFechaIso(String fechaStr) {
-        if (fechaStr == null || fechaStr.isEmpty()) return 0;
+        if (fechaStr == null || fechaStr.trim().isEmpty()) return 0;
 
-        // Lista de formatos a intentar en orden
+        String limpia = fechaStr.trim().replace("\"", "");
+
+        // 1. Intentar java.time (API 26+) - Más robusto para ISO 8601
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                String normalizada = limpia.replace(" ", "T");
+                if (normalizada.length() == 10) normalizada += "T00:00:00";
+                
+                if (normalizada.contains("+") || normalizada.endsWith("Z") || (normalizada.length() > 10 && normalizada.substring(10).contains("-"))) {
+                    // Tiene offset o Z (la detección de '-' es para casos como 2024-01-01T10:00:00-05:00)
+                    return java.time.OffsetDateTime.parse(normalizada).toInstant().toEpochMilli();
+                } else {
+                    // Local (como envía el backend de LimiTx)
+                    return java.time.LocalDateTime.parse(normalizada)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli();
+                }
+            } catch (Exception e) {
+                android.util.Log.d("JWT_CLAIMS", "java.time falló: " + e.getMessage());
+            }
+        }
+
+        // 2. Fallback a SimpleDateFormat (formatos variados)
+        String normalizada = limpia.replace(" ", "T");
+        if (normalizada.endsWith("Z")) normalizada = normalizada.replace("Z", "+0000");
+
         String[] formatos = {
-            "yyyy-MM-dd'T'HH:mm:ss",           // "2024-01-15T10:30:00"
-            "yyyy-MM-dd'T'HH:mm:ssZ",           // "2024-01-15T10:30:00+0000"
-            "yyyy-MM-dd'T'HH:mm:ssXXX",         // "2024-01-15T10:30:00+00:00"
-            "yyyy-MM-dd'T'HH:mm:ss.SSS",        // "2024-01-15T10:30:00.000"
-            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",       // "2024-01-15T10:30:00.000+0000"
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",     // "2024-01-15T10:30:00.000+00:00"
-            "yyyy-MM-dd"                         // "2024-01-15" fallback mínimo
+            "yyyy-MM-dd'T'HH:mm:ss.SSSSSS",    // Microsegundos (como el de la BD del usuario)
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",       // Milisegundos
+            "yyyy-MM-dd'T'HH:mm:ss",           // Estándar
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd HH:mm:ss.SSSSSS",      // Con espacio y microsegundos
+            "yyyy-MM-dd HH:mm:ss",             // Con espacio
+            "yyyy-MM-dd"
         };
-
-        // Normalizar "Z" al final → "+0000" para compatibilidad con SimpleDateFormat
-        String fechaNormalizada = fechaStr.endsWith("Z")
-            ? fechaStr.replace("Z", "+0000")
-            : fechaStr;
 
         for (String formato : formatos) {
             try {
-                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(
-                    formato, java.util.Locale.getDefault());
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(formato, java.util.Locale.US);
                 sdf.setLenient(false);
-                java.util.Date fecha = sdf.parse(fechaNormalizada);
+                java.util.Date fecha = sdf.parse(limpia); // Intentar con la original primero
+                if (fecha == null) fecha = sdf.parse(normalizada); // Luego con la normalizada
+                
                 if (fecha != null) {
+                    android.util.Log.d("JWT_CLAIMS", "Parseado exitoso con formato: " + formato);
                     return fecha.getTime();
                 }
-            } catch (Exception ignored) {
-                // Intentar el siguiente formato
-            }
+            } catch (Exception ignored) {}
         }
+
         return 0;
     }
 }

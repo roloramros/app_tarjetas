@@ -73,6 +73,13 @@ public interface ApiService {
         @Path("user_id") String user_id
     );
 
+    @PUT("/usuarios/{user_id}")
+    Call<UsuarioResponse> actualizarUsuario(
+        @Header("Authorization") String token,
+        @Path("user_id") String user_id,
+        @Body UsuarioUpdate request
+    );
+
     @GET("/usuarios/me")
     Call<UsuarioResponse> getMe(@Header("Authorization") String token);
 

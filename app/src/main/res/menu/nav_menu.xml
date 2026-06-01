@@ -17,5 +17,9 @@
             android:id="@+id/nav_admin_users"
             android:icon="@android:drawable/ic_menu_manage"
             android:title="Administrar Usuarios" />
+        <item
+            android:id="@+id/nav_sync"
+            android:icon="@android:drawable/stat_notify_sync"
+            android:title="@string/menu_sync" />
     </group>
 </menu>

@@ -92,6 +92,8 @@ public class MainActivity extends AppCompatActivity {
             } else if (id == R.id.nav_licencia) {
                 Intent intent = new Intent(MainActivity.this, SubscriptionExpiredActivity.class);
                 startActivity(intent);
+            } else if (id == R.id.nav_sync) {
+                iniciarSincronizacionManual();
             } else if (id == R.id.nav_admin_users) {
                 Intent intent = new Intent(MainActivity.this, AdminUsuariosActivity.class);
                 startActivity(intent);
@@ -314,7 +316,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkVersion() {
-        String currentVersion = "1.4"; // Coincide con strings.xml
+        String currentVersion = "1.5"; // Coincide con strings.xml
         ApiClient.getService().getAppVersion().enqueue(new Callback<AppVersionResponse>() {
             @Override
             public void onResponse(Call<AppVersionResponse> call, Response<AppVersionResponse> response) {
@@ -336,7 +338,7 @@ public class MainActivity extends AppCompatActivity {
     private void showUpdateDialog() {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Actualización disponible")
-                .setMessage("Hay una nueva actualización: LimiTx v1.4. Por favor, descarga la última versión.\n\n📌 Novedades:\n• Se añade modo de trabajo offline \n• Cuando la app detecta conexión intenta sincronizar automaticamente los datos offline")
+                .setMessage("Hay una nueva actualización: LimiTx v1.5. Por favor, descarga la última versión.\n\n📌 Novedades:\n• La aplicación trabaja completamente Offline \n• Se añade opción de sincronizar datos con el servidor\n• Se implementa renovación de licencia directamente desde la aplicación\n\n⚠\uFE0F Importante:\n• Una vez actualizada al app, debe cerrar la sesión y abrirla nuevamente para que se actualicen todos los cambios, si sale la ventana sin tarjetas sincronice con el servidor para actualizar la base de datos local")
                 .setPositiveButton("Actualizar", (dialog, which) -> {
                     android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
                     intent.setData(android.net.Uri.parse("https://t.me/codram_software/10"));
@@ -356,5 +358,34 @@ public class MainActivity extends AppCompatActivity {
                 adminItem.setVisible(isAdmin);
             }
         }
+    }
+
+    private void iniciarSincronizacionManual() {
+        String token = sessionManager.getToken();
+        if (token == null) return;
+
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+        progress.setMessage(getString(R.string.sync_loading));
+        progress.setCancelable(false);
+        progress.show();
+
+        repository.performFullSync(token, new LimiTxRepository.Callback<Void>() {
+            @Override
+            public void onSuccess(Void result) {
+                progress.dismiss();
+                android.widget.Toast.makeText(MainActivity.this, R.string.sync_success, android.widget.Toast.LENGTH_SHORT).show();
+                loadTarjetas(); // Refrescar UI
+            }
+
+            @Override
+            public void onError(String mensaje) {
+                progress.dismiss();
+                new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Error de Sincronización")
+                        .setMessage(mensaje)
+                        .setPositiveButton("Aceptar", null)
+                        .show();
+            }
+        });
     }
 }

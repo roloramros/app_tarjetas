@@ -32,4 +32,7 @@ public interface TarjetaDao {
 
     @Query("DELETE FROM tarjetas WHERE usuarioId = :usuarioId")
     void deleteAllByUsuario(String usuarioId);
+
+    @Query("DELETE FROM tarjetas")
+    void deleteAll();
 }

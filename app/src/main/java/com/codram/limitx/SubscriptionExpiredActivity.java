@@ -7,14 +7,28 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.GravityCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
+
+import com.codram.limitx.data.LimiTxRepository;
 import com.codram.limitx.data.SessionManager;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.navigation.NavigationView;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -27,6 +41,9 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
     private static final int    DIAS_SUSCRIPCION = 30;
 
     private SessionManager sessionManager;
+    private LimiTxRepository repository;
+    private DrawerLayout drawerLayout;
+    private NavigationView navigationView;
     private Uri capturaUri = null;
     private android.app.Dialog dialogRenovacion = null;
 
@@ -45,10 +62,31 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_subscription_expired);
+        
         sessionManager = new SessionManager(this);
+        repository = new LimiTxRepository(this);
+        drawerLayout = findViewById(R.id.drawerLayout);
+        navigationView = findViewById(R.id.navigationView);
+        
+        handleWindowInsets();
         renderPantalla();
+    }
+
+    private void handleWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.navigationView), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
     }
 
     private void renderPantalla() {
@@ -56,6 +94,25 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
         long hasta = sessionManager.getSubscriptionUntil();
 
         // Referencias a vistas
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+
+        ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
+                this, drawerLayout, toolbar,
+                R.string.navigation_drawer_open,
+                R.string.navigation_drawer_close);
+        drawerLayout.addDrawerListener(toggle);
+
+        if (vigente) {
+            toggle.syncState();
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED);
+        } else {
+            toolbar.setNavigationIcon(null);
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        }
+
+        setupNavigationMenu();
+
         TextView tvTitulo         = findViewById(R.id.tvTitulo);
         TextView tvBadge          = findViewById(R.id.tvEstadoBadge);
         View     frameCirculo     = findViewById(R.id.frameCirculo);
@@ -105,7 +162,7 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
                 String fechaStr = new SimpleDateFormat("dd/MM/yyyy", new Locale("es", "ES"))
                     .format(new Date(hasta));
                 tvMensaje.setText("Tu licencia venció el " + fechaStr
-                    + ".\n\nSolicita la renovación enviando la captura de tu transferencia al administrador.");
+                    + ".\n\nPara continuar usando la aplicación debe solicitar la renovación usando el botón de abajo y seguir los pasos que ahí aparecen.");
                 tvFechaVence.setVisibility(View.GONE);
             } else {
                 tvMensaje.setText("Tu licencia ha vencido.\n\nContacta al administrador para renovarla.");
@@ -267,6 +324,81 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
                     Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    private void setupNavigationMenu() {
+        if (navigationView == null) return;
+
+        // Logout footer
+        View footerLogout = findViewById(R.id.nav_footer_logout);
+        if (footerLogout != null) {
+            footerLogout.setOnClickListener(v -> {
+                sessionManager.clearSession();
+                Intent intent = new Intent(this, LoginActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                drawerLayout.closeDrawer(GravityCompat.START);
+            });
+        }
+
+        navigationView.setNavigationItemSelectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_home) {
+                finish(); // Volver a MainActivity
+            } else if (id == R.id.nav_add_card) {
+                AddTarjetaBottomSheet bottomSheet = new AddTarjetaBottomSheet();
+                bottomSheet.show(getSupportFragmentManager(), "AddTarjetaBottomSheet");
+            } else if (id == R.id.nav_sync) {
+                iniciarSincronizacionManual();
+            } else if (id == R.id.nav_admin_users) {
+                Intent intent = new Intent(this, AdminUsuariosActivity.class);
+                startActivity(intent);
+            }
+            drawerLayout.closeDrawer(GravityCompat.START);
+            return true;
+        });
+
+        setupAdminMenu();
+    }
+
+    private void setupAdminMenu() {
+        String username = sessionManager.getUsername();
+        if (navigationView != null) {
+            Menu menu = navigationView.getMenu();
+            MenuItem adminItem = menu.findItem(R.id.nav_admin_users);
+            if (adminItem != null) {
+                boolean isAdmin = "Rolo".equalsIgnoreCase(username);
+                adminItem.setVisible(isAdmin);
+            }
+        }
+    }
+
+    private void iniciarSincronizacionManual() {
+        String token = sessionManager.getToken();
+        if (token == null) return;
+
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+        progress.setMessage(getString(R.string.sync_loading));
+        progress.setCancelable(false);
+        progress.show();
+
+        repository.performFullSync(token, new LimiTxRepository.Callback<Void>() {
+            @Override
+            public void onSuccess(Void result) {
+                progress.dismiss();
+                Toast.makeText(SubscriptionExpiredActivity.this, R.string.sync_success, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String mensaje) {
+                progress.dismiss();
+                new androidx.appcompat.app.AlertDialog.Builder(SubscriptionExpiredActivity.this)
+                        .setTitle("Error de Sincronización")
+                        .setMessage(mensaje)
+                        .setPositiveButton("Aceptar", null)
+                        .show();
+            }
+        });
     }
 
     @Override

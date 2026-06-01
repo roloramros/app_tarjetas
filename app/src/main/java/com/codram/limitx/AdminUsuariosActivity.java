@@ -37,7 +37,7 @@ public class AdminUsuariosActivity extends AppCompatActivity {
     private LinearLayout layoutUserInfo;
     private TextView tvSuscripcionActiva, tvSuscripcionHasta, tvLastLogin, tvFechaCreacion, tvCantidadTarjetas, tvCantidadTransacciones;
     private TextView tvTotalUsuarios, tvTotalTarjetas, tvTotalTransacciones;
-    private Button btnEliminarUsuario;
+    private Button btnEliminarUsuario, btnExpandirLicencia;
     private ProgressBar progressBar;
     private SessionManager sessionManager;
     private List<UsuarioResponse> listaUsuarios = new ArrayList<>();
@@ -105,6 +105,7 @@ public class AdminUsuariosActivity extends AppCompatActivity {
             tvTotalTarjetas = findViewById(R.id.tvTotalTarjetas);
             tvTotalTransacciones = findViewById(R.id.tvTotalTransacciones);
             btnEliminarUsuario = findViewById(R.id.btnEliminarUsuario);
+            btnExpandirLicencia = findViewById(R.id.btnExpandirLicencia);
             progressBar = findViewById(R.id.progressBar);
 
             cargarStatsGenerales();
@@ -133,9 +134,78 @@ public class AdminUsuariosActivity extends AppCompatActivity {
                     confirmarEliminarUsuario();
                 }
             });
+
+            btnExpandirLicencia.setOnClickListener(v -> {
+                if (usuarioSeleccionado != null) {
+                    confirmarExpandirLicencia();
+                }
+            });
         } catch (Exception e) {
             e.printStackTrace();
             Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmarExpandirLicencia() {
+        new AlertDialog.Builder(this)
+                .setTitle("Expandir Licencia")
+                .setMessage("¿Deseas añadir 30 días de suscripción al usuario " + usuarioSeleccionado.getNombre() + "?")
+                .setPositiveButton("Expandir", (dialog, which) -> expandirLicencia())
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void expandirLicencia() {
+        progressBar.setVisibility(View.VISIBLE);
+        
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            
+            Date currentExpiry = null;
+            if (usuarioSeleccionado.getSuscripcionHasta() != null) {
+                currentExpiry = sdf.parse(usuarioSeleccionado.getSuscripcionHasta());
+            }
+
+            // Lógica: Si está activa (vence en el futuro), sumar a esa fecha. 
+            // Si está vencida (vence en el pasado o hoy), sumar a hoy.
+            if (currentExpiry != null && currentExpiry.after(new Date())) {
+                cal.setTime(currentExpiry);
+            } else {
+                cal.setTime(new Date());
+            }
+            
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 30);
+            String nuevaFecha = sdf.format(cal.getTime());
+
+            com.codram.limitx.data.api.UsuarioUpdate update = new com.codram.limitx.data.api.UsuarioUpdate(
+                null, null, true, nuevaFecha
+            );
+
+            String token = "Bearer " + sessionManager.getToken();
+            ApiClient.getService().actualizarUsuario(token, usuarioSeleccionado.getId().toString(), update)
+                .enqueue(new Callback<UsuarioResponse>() {
+                    @Override
+                    public void onResponse(Call<UsuarioResponse> call, Response<UsuarioResponse> response) {
+                        progressBar.setVisibility(View.GONE);
+                        if (response.isSuccessful()) {
+                            Toast.makeText(AdminUsuariosActivity.this, "Licencia expandida correctamente", Toast.LENGTH_SHORT).show();
+                            cargarUsuarios(); // Recargar para ver los cambios
+                        } else {
+                            Toast.makeText(AdminUsuariosActivity.this, "Error al actualizar", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(Call<UsuarioResponse> call, Throwable t) {
+                        progressBar.setVisibility(View.GONE);
+                        Toast.makeText(AdminUsuariosActivity.this, "Error de red", Toast.LENGTH_SHORT).show();
+                    }
+                });
+
+        } catch (Exception e) {
+            progressBar.setVisibility(View.GONE);
+            Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
