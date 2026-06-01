@@ -76,7 +76,17 @@ async def login(
     )
     await db.commit()
     
-    token = create_access_token(data={"sub": str(user.id), "nombre": user.nombre})
+    # Nuevo: Incluir suscripcion en el JWT
+    suscripcion_hasta_str = None
+    if user.suscripcion_hasta:
+        suscripcion_hasta_str = user.suscripcion_hasta.strftime("%Y-%m-%dT%H:%M:%S")
+
+    token = create_access_token(data={
+        "sub": str(user.id),
+        "nombre": user.nombre,
+        "suscripcion_activa": user.suscripcion_activa,
+        "suscripcion_hasta": suscripcion_hasta_str
+    })
     return TokenResponse(access_token=token)
 
 # === CRUD Usuarios ===

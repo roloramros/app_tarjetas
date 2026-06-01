@@ -134,25 +134,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkSubscription() {
-        String token = "Bearer " + sessionManager.getToken();
-        ApiClient.getService().getMe(token).enqueue(new Callback<com.codram.limitx.data.api.UsuarioResponse>() {
-            @Override
-            public void onResponse(Call<com.codram.limitx.data.api.UsuarioResponse> call, Response<com.codram.limitx.data.api.UsuarioResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    boolean isActive = response.body().isSuscripcionActiva();
-                    sessionManager.setSubscriptionActive(isActive);
-                    if (pagerAdapter != null) {
-                        pagerAdapter.setSubscriptionActive(isActive);
-                    }
-                }
-            }
-            @Override
-            public void onFailure(Call<com.codram.limitx.data.api.UsuarioResponse> call, Throwable t) {
-                if (pagerAdapter != null) {
-                    pagerAdapter.setSubscriptionActive(sessionManager.isSubscriptionActive());
-                }
-            }
-        });
+        boolean valid = sessionManager.isSubscriptionValid();
+        if (!valid) {
+            // Redirigir a pantalla de suscripción vencida
+            Intent intent = new Intent(this, SubscriptionExpiredActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
+            return;
+        }
+        // Suscripción vigente — aplicar al pagerAdapter
+        if (pagerAdapter != null) {
+            pagerAdapter.setSubscriptionActive(true);
+        }
     }
 
     @Override
