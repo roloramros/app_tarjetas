@@ -316,14 +316,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkVersion() {
-        String currentVersion = "1.5"; // Coincide con strings.xml
+        String currentVersion = "1.6"; // Coincide con strings.xml
         ApiClient.getService().getAppVersion().enqueue(new Callback<AppVersionResponse>() {
             @Override
             public void onResponse(Call<AppVersionResponse> call, Response<AppVersionResponse> response) {
                 if (response.isSuccessful() && response.body() != null) {
                     String latestVersion = response.body().getVersion();
+                    String novedades = response.body().getNovedades();
                     if (!currentVersion.equals(latestVersion)) {
-                        showUpdateDialog();
+                        showUpdateDialog(latestVersion, novedades);
                     }
                 }
             }
@@ -335,12 +336,18 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void showUpdateDialog() {
+    private void showUpdateDialog(String nuevaVersion, String novedades) {
+        String mensaje = "Hay una nueva versión disponible: LimiTx v" + nuevaVersion + ".";
+        if (novedades != null && !novedades.isEmpty()) {
+            mensaje += "\n\n📌 Novedades:\n" + novedades;
+        }
+
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Actualización disponible")
-                .setMessage("Hay una nueva actualización: LimiTx v1.5. Por favor, descarga la última versión.\n\n📌 Novedades:\n• La aplicación trabaja completamente Offline \n• Se añade opción de sincronizar datos con el servidor\n• Se implementa renovación de licencia directamente desde la aplicación\n\n⚠\uFE0F Importante:\n• Una vez actualizada al app, debe cerrar la sesión y abrirla nuevamente para que se actualicen todos los cambios, si sale la ventana sin tarjetas sincronice con el servidor para actualizar la base de datos local")
+                .setMessage(mensaje)
                 .setPositiveButton("Actualizar", (dialog, which) -> {
-                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                    android.content.Intent intent = new android.content.Intent(
+                            android.content.Intent.ACTION_VIEW);
                     intent.setData(android.net.Uri.parse("https://t.me/codram_software/10"));
                     startActivity(intent);
                 })

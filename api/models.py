@@ -56,3 +56,4 @@ class Transaccion(Base):
 class AppVersion(Base):
     __tablename__ = "app_version"
     version = Column(Text, primary_key=True)
+    novedades = Column(Text, nullable=True)
