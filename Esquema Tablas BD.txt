@@ -1,11 +1,18 @@
 Cambiar Version:
-sudo -u postgres psql -d limittx_bd -c "UPDATE public.app_version SET version = '1.4';"
-.setMessage("Hay una nueva actualización: LimiTx v1.3. Por favor, descarga la última versión.\n\n📌 Novedades:\n• Se añade la opción de mostrar el QR al dejar presionada una tarjeta\n• En el historial de transacciones se muestra el salfo actual de la tarjeta")
+psql -U limittx_user -d limittx_bd -h localhost -W
+UPDATE public.app_version 
+SET version = '1.6',
+    novedades = '• Modo de trabajo offline completo' || chr(10) || '• Corregido Historial de transacciones que mostraba todo el historial, ahora solo muestra el del mes en curso';
+
+
 
 reinicar la API: sudo systemctl restart fastapi-limittx
 
-Par conectarse a la BD:
-psql -U limittx_user -d limittx_bd -h localhost -W
+
+
+
+
+
 
 
 Crear la BD:
@@ -18,67 +25,3 @@ GRANT ALL ON SCHEMA public TO limittx_user;
 
 
 
-
- Table "public.app_version"
- Column  |         Type          | Collation | Nullable | Default
----------+-----------------------+-----------+----------+---------
- version | character varying(50) |           |          |
-
-
-
-
-Table "public.usuarios"
-       Column       |            Type             | Collation | Nullable |                  Default
---------------------+-----------------------------+-----------+----------+-------------------------------------------
- id                 | uuid                        |           | not null | gen_random_uuid()
- nombre             | text                        |           |          |
- password_hash      | text                        |           | not null |
- suscripcion_activa | boolean                     |           |          | true
- suscripcion_hasta  | timestamp without time zone |           |          | (CURRENT_TIMESTAMP + '30 days'::interval)
- last_login         | timestamp without time zone |           |          | CURRENT_TIMESTAMP
- fecha_creacion     | timestamp without time zone |           |          | CURRENT_TIMESTAMP
-Indexes:
-    "usuarios_pkey" PRIMARY KEY, btree (id)
-
-
-
-
-                          Table "public.tarjetas"
-     Column     |     Type      | Collation | Nullable |      Default
-----------------+---------------+-----------+----------+-------------------
- id             | uuid          |           | not null | gen_random_uuid()
- usuario_id     | uuid          |           | not null |
- nombre         | text          |           | not null |
- numero         | text          |           | not null |
- banco          | text          |           |          |
- moneda         | text          |           | not null |
- limite_mensual | numeric(12,2) |           | not null |
- activa         | boolean       |           |          | true
-Indexes:
-    "tarjetas_pkey" PRIMARY KEY, btree (id)
-Foreign-key constraints:
-    "tarjetas_usuario_id_fkey" FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
-
-
-
-
-Table "public.transacciones"
-       Column        |            Type             | Collation | Nullable |      Default
----------------------+-----------------------------+-----------+----------+-------------------
- id                  | uuid                        |           | not null | gen_random_uuid()
- tarjeta_id          | uuid                        |           | not null |
- tipo                | text                        |           | not null |
- subtipo             | text                        |           |          |
- monto               | numeric(12,2)               |           | not null |
- descripcion         | text                        |           |          |
- afecta_limite       | boolean                     |           |          | true
- fecha_creacion      | timestamp without time zone |           |          | CURRENT_TIMESTAMP
- fecha               | timestamp without time zone |           | not null |
- fecha_actualizacion | timestamp without time zone |           |          |
-Indexes:
-    "transacciones_pkey" PRIMARY KEY, btree (id)
-Check constraints:
-    "transacciones_monto_check" CHECK (monto > 0::numeric)
-    "transacciones_tipo_check" CHECK (tipo = ANY (ARRAY['entrada'::text, 'salida'::text]))
-Foreign-key constraints:
-    "transacciones_tarjeta_id_fkey" FOREIGN KEY (tarjeta_id) REFERENCES tarjetas(id) ON DELETE CASCADE

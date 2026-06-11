@@ -160,7 +160,7 @@ public class HistorialActivity extends AppCompatActivity {
         String token = new SessionManager(this).getToken();
         android.util.Log.d("LimiTxDebug", "Cargando transacciones para: " + tarjetaId);
 
-        repository.getTransacciones(tarjetaId.toString(), "Bearer " + token, new LimiTxRepository.Callback<List<TransaccionEntity>>() {
+        repository.getTransaccionesMes(tarjetaId.toString(), "Bearer " + token, new LimiTxRepository.Callback<List<TransaccionEntity>>() {
             @Override
             public void onSuccess(List<TransaccionEntity> result) {
                 android.util.Log.d("LimiTxDebug", "Transacciones recibidas: " + result.size());
