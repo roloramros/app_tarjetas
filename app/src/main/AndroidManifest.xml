@@ -44,6 +44,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".HistorialCompletoActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".SubscriptionExpiredActivity"
             android:exported="false"
             android:screenOrientation="portrait" />

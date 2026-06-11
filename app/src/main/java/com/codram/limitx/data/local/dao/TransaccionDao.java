@@ -20,6 +20,9 @@ public interface TransaccionDao {
     @Query("SELECT * FROM transacciones WHERE tarjetaId = :tarjetaId AND fecha >= :desde ORDER BY fecha ASC")
     List<TransaccionEntity> getByTarjetaDesde(String tarjetaId, String desde);
 
+    @Query("SELECT * FROM transacciones WHERE tarjetaId = :tarjetaId AND fecha >= :desde AND fecha < :hasta ORDER BY fecha DESC")
+    List<TransaccionEntity> getByTarjetaEnRango(String tarjetaId, String desde, String hasta);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertOrReplace(TransaccionEntity transaccion);
 

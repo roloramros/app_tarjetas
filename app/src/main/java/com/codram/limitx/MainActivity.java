@@ -89,6 +89,8 @@ public class MainActivity extends AppCompatActivity {
                 AddTarjetaBottomSheet bottomSheet = new AddTarjetaBottomSheet();
                 bottomSheet.setOnTarjetaAddedListener(this::loadTarjetas);
                 bottomSheet.show(getSupportFragmentManager(), "AddTarjetaBottomSheet");
+            } else if (id == R.id.nav_historial_completo) {
+                startActivity(new Intent(this, HistorialCompletoActivity.class));
             } else if (id == R.id.nav_licencia) {
                 Intent intent = new Intent(MainActivity.this, SubscriptionExpiredActivity.class);
                 startActivity(intent);
@@ -316,7 +318,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkVersion() {
-        String currentVersion = "1.6"; // Coincide con strings.xml
+        String currentVersion = "2.0"; // Coincide con strings.xml
         ApiClient.getService().getAppVersion().enqueue(new Callback<AppVersionResponse>() {
             @Override
             public void onResponse(Call<AppVersionResponse> call, Response<AppVersionResponse> response) {

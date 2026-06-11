@@ -88,6 +88,7 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
                 popup.getMenu().add("Añadir Extracción");
                 popup.getMenu().add("Mostrar QR");
                 popup.getMenu().add("Editar Tarjeta");
+                popup.getMenu().add("Ajustar Saldo");
                 popup.getMenu().add("Eliminar Tarjeta");
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getTitle().equals("Añadir Depósito") || item.getTitle().equals("Añadir Extracción")) {
@@ -96,6 +97,10 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
                     }
                     else if (item.getTitle().equals("Mostrar QR")) {
                         showQRDialog(v.getContext(), tarjeta.numero);
+                        return true;
+                    }
+                    else if (item.getTitle().equals("Ajustar Saldo")) {
+                        mostrarDialogAjusteSaldo(v.getContext(), tarjeta, holder);
                         return true;
                     }
                     else if (item.getTitle().equals("Eliminar Tarjeta")) {
@@ -222,6 +227,82 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
             }
             return "**** **** **** " + number.substring(number.length() - 4);
         }
+    }
+
+    private void mostrarDialogAjusteSaldo(Context context, TarjetaEntity tarjeta, RecyclerView.ViewHolder holder) {
+        // Inflar un layout simple con un campo de texto
+        android.widget.EditText etSaldoReal = new android.widget.EditText(context);
+        etSaldoReal.setInputType(
+                android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        );
+        etSaldoReal.setHint("Saldo real en la tarjeta");
+        int padding = (int) (16 * context.getResources().getDisplayMetrics().density);
+        etSaldoReal.setPadding(padding, padding, padding, padding);
+
+        new MaterialAlertDialogBuilder(context)
+                .setTitle("Ajustar saldo — " + tarjeta.nombre)
+                .setMessage(String.format(
+                        java.util.Locale.US,
+                        "Saldo actual en la app: %.0f %s\n\nEscribe el saldo real que tienes en la tarjeta:",
+                        tarjeta.saldoTarjeta, tarjeta.moneda))
+                .setView(etSaldoReal)
+                .setPositiveButton("Ajustar", (dialog, which) -> {
+                    String input = etSaldoReal.getText().toString().trim();
+                    if (input.isEmpty()) {
+                        Toast.makeText(context, "Escribe un monto", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    double saldoReal;
+                    try {
+                        saldoReal = Double.parseDouble(input);
+                    } catch (NumberFormatException e) {
+                        Toast.makeText(context, "Monto inválido", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    double diferencia = saldoReal - tarjeta.saldoTarjeta;
+
+                    if (Math.abs(diferencia) < 0.01) {
+                        Toast.makeText(context, "El saldo ya es correcto", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    String tipo = diferencia > 0 ? "entrada" : "salida";
+                    double monto = Math.abs(diferencia);
+
+                    // Construir TransaccionRequest usando el constructor
+                    com.codram.limitx.data.api.TransaccionRequest request = new com.codram.limitx.data.api.TransaccionRequest(
+                            java.util.UUID.fromString(tarjeta.id),
+                            tipo,
+                            new java.math.BigDecimal(monto).setScale(2, java.math.RoundingMode.HALF_UP),
+                            "Ajuste de saldo",
+                            "ajuste",
+                            false,
+                            java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                    );
+
+                    String token = new SessionManager(context).getToken();
+                    LimiTxRepository repo = new LimiTxRepository(context);
+                    repo.crearTransaccion(request, "Bearer " + token,
+                            new LimiTxRepository.Callback<com.codram.limitx.data.local.entity.TransaccionEntity>() {
+                                @Override
+                                public void onSuccess(com.codram.limitx.data.local.entity.TransaccionEntity result) {
+                                    Toast.makeText(context,
+                                            String.format(java.util.Locale.US,
+                                                    "Saldo ajustado a %.0f %s", saldoReal, tarjeta.moneda),
+                                            Toast.LENGTH_SHORT).show();
+                                    if (transactionListener != null) transactionListener.onTransactionAdded();
+                                }
+
+                                @Override
+                                public void onError(String mensaje) {
+                                    Toast.makeText(context, "Error al ajustar saldo", Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void showQRDialog(Context context, String cardNumber) {

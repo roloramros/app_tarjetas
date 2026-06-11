@@ -10,6 +10,10 @@
             android:icon="@android:drawable/ic_input_add"
             android:title="@string/action_add_card" />
         <item
+            android:id="@+id/nav_historial_completo"
+            android:icon="@android:drawable/ic_menu_recent_history"
+            android:title="Historial completo" />
+        <item
             android:id="@+id/nav_licencia"
             android:icon="@android:drawable/ic_lock_idle_lock"
             android:title="Mi Licencia" />

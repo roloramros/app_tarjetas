@@ -55,13 +55,15 @@ public class TransaccionesAdapter extends RecyclerView.Adapter<TransaccionesAdap
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         TransaccionEntity t = transacciones.get(position);
 
-        // Formatear fecha con posible asterisco
+        // Formatear fecha con posible asterisco o marca de ajuste
         String fechaFormateada = "";
         try {
             LocalDateTime dateTime = LocalDateTime.parse(t.fecha, inputFormatter);
             fechaFormateada = "(" + dateTime.format(outputFormatter) + ")";
-            if (t.descripcion != null && !t.descripcion.isEmpty()) {
-                fechaFormateada += "*";
+            if ("ajuste".equals(t.subtipo)) {
+                fechaFormateada += "ᵃ";   // superíndice Unicode para ajustes
+            } else if (t.descripcion != null && !t.descripcion.isEmpty()) {
+                fechaFormateada += "*";    // asterisco para transacciones con descripción
             }
         } catch (Exception e) {
             fechaFormateada = "(??/??)";

@@ -75,6 +75,16 @@ public class LimiTxRepository {
         });
     }
 
+    public void getTransaccionesEnRango(String tarjetaId, String token,
+                                        String desde, String hasta,
+                                        Callback<List<TransaccionEntity>> callback) {
+        executor.execute(() -> {
+            List<TransaccionEntity> result = db.transaccionDao()
+                    .getByTarjetaEnRango(tarjetaId, desde, hasta);
+            mainHandler.post(() -> callback.onSuccess(result));
+        });
+    }
+
     public void actualizarTransaccion(String transaccionId, TransaccionUpdate update, String token, Callback<TransaccionEntity> callback) {
         executor.execute(() -> {
             TransaccionEntity localTx = db.transaccionDao().getById(transaccionId);
