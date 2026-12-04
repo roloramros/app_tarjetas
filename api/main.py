@@ -15,7 +15,7 @@ from schemas import (
     UsuarioCreate, UsuarioUpdate, UsuarioResponse,
     TokenResponse, LoginRequest,
     TarjetaCreate, TarjetaUpdate, TarjetaResponse,
-    TransaccionCreate, TransaccionResponse, AppVersionResponse,
+    TransaccionCreate, TransaccionUpdate, TransaccionResponse, AppVersionResponse,
     AdminStatsResponse
 )
 from utils import verify_password, hash_password, create_access_token, decode_token
@@ -239,7 +239,16 @@ async def crear_tarjeta(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
+    if data.id is not None:
+        result = await db.execute(select(Tarjeta).where(Tarjeta.id == data.id))
+        existente = result.scalars().first()
+        if existente:
+            if existente.usuario_id != current_user.id:
+                raise HTTPException(status_code=409, detail="Id de tarjeta en uso")
+            return existente  # Reenvío de la app: ya estaba creada
+
     nueva = Tarjeta(
+        id=data.id or uuid.uuid4(),
         usuario_id=current_user.id,
         nombre=data.nombre,
         numero=data.numero,
@@ -367,8 +376,17 @@ async def crear_transaccion(
     )
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Tarjeta no encontrada")
-        
+
+    if data.id is not None:
+        result = await db.execute(select(Transaccion).where(Transaccion.id == data.id))
+        existente = result.scalars().first()
+        if existente:
+            if existente.tarjeta_id != data.tarjeta_id:
+                raise HTTPException(status_code=409, detail="Id de transacción en uso")
+            return existente  # Reenvío de la app: ya estaba creada
+
     nueva = Transaccion(
+        id=data.id or uuid.uuid4(),
         tarjeta_id=data.tarjeta_id,
         tipo=data.tipo,
         monto=data.monto,
@@ -419,3 +437,44 @@ async def listar_transacciones_mes(
         .order_by(Transaccion.fecha.asc())
     )
     return result.scalars().all()
+
+
+async def _obtener_transaccion_propia(transaccion_id: uuid.UUID, db: AsyncSession, current_user: Usuario) -> Transaccion:
+    result = await db.execute(
+        select(Transaccion)
+        .join(Tarjeta, Transaccion.tarjeta_id == Tarjeta.id)
+        .where(Transaccion.id == transaccion_id, Tarjeta.usuario_id == current_user.id)
+    )
+    transaccion = result.scalars().first()
+    if not transaccion:
+        raise HTTPException(status_code=404, detail="Transacción no encontrada")
+    return transaccion
+
+@app.put("/transacciones/{transaccion_id}", response_model=TransaccionResponse)
+async def actualizar_transaccion(
+    transaccion_id: uuid.UUID,
+    data: TransaccionUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    transaccion = await _obtener_transaccion_propia(transaccion_id, db, current_user)
+    if data.monto is not None:
+        transaccion.monto = data.monto
+    if data.descripcion is not None:
+        transaccion.descripcion = data.descripcion
+    if data.fecha is not None:
+        transaccion.fecha = data.fecha
+    await db.commit()
+    await db.refresh(transaccion)
+    return transaccion
+
+@app.delete("/transacciones/{transaccion_id}", status_code=200)
+async def eliminar_transaccion(
+    transaccion_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    transaccion = await _obtener_transaccion_propia(transaccion_id, db, current_user)
+    await db.delete(transaccion)
+    await db.commit()
+    return {"msg": "Transacción eliminada"}

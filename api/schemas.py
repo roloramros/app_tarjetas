@@ -46,7 +46,8 @@ class TarjetaBase(BaseModel):
     activa: bool = True
 
 class TarjetaCreate(TarjetaBase):
-    pass
+    # Id generado por la app (modo offline); si no viene, lo genera el servidor
+    id: Optional[uuid.UUID] = None
 
 class TarjetaUpdate(BaseModel):
     nombre: Optional[str] = None
@@ -74,7 +75,13 @@ class TransaccionBase(BaseModel):
     fecha: datetime
 
 class TransaccionCreate(TransaccionBase):
-    pass
+    # Id generado por la app (modo offline); si no viene, lo genera el servidor
+    id: Optional[uuid.UUID] = None
+
+class TransaccionUpdate(BaseModel):
+    monto: Optional[Decimal] = None
+    descripcion: Optional[str] = None
+    fecha: Optional[datetime] = None
 
 class TransaccionResponse(TransaccionBase):
     id: uuid.UUID

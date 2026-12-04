@@ -65,71 +65,24 @@ public class SyncWorker extends Worker {
             item.estado = "ENVIANDO";
             db.syncQueueDao().update(item);
 
+            int code;
             try {
-                boolean success = false;
-                switch (item.operacion) {
-                    case "CREATE_TARJETA":
-                        TarjetaRequest tReq = gson.fromJson(item.payload, TarjetaRequest.class);
-                        Response<TarjetaResponse> tRes = api.createTarjeta(authHeader, tReq).execute();
-                        if (tRes.isSuccessful() && tRes.body() != null) {
-                            db.tarjetaDao().deleteById(item.localId);
-                            db.tarjetaDao().insertOrReplace(TarjetaEntity.fromResponse(tRes.body()));
-                            success = true;
-                        }
-                        break;
-
-                    case "DELETE_TARJETA":
-                        Response<Void> dtRes = api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute();
-                        if (dtRes.isSuccessful()) {
-                            success = true;
-                        }
-                        break;
-
-                    case "CREATE_TRANSACCION":
-                        TransaccionRequest trReq = gson.fromJson(item.payload, TransaccionRequest.class);
-                        Response<Void> trRes = api.crearTransaccion(authHeader, trReq).execute();
-                        if (trRes.isSuccessful()) {
-                            success = true;
-                        }
-                        break;
-
-                    case "UPDATE_TRANSACCION":
-                        TransaccionUpdatePayload p = gson.fromJson(item.payload, TransaccionUpdatePayload.class);
-                        TransaccionUpdate u = new TransaccionUpdate(new BigDecimal(p.monto), p.descripcion, p.fecha);
-                        Response<TransaccionResponse> uRes = api.actualizarTransaccion(authHeader, UUID.fromString(item.localId), u).execute();
-                        if (uRes.isSuccessful() && uRes.body() != null) {
-                            db.transaccionDao().insertOrReplace(TransaccionEntity.fromResponse(uRes.body()));
-                            success = true;
-                        }
-                        break;
-
-                    case "DELETE_TRANSACCION":
-                        Response<Void> dtrRes = api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute();
-                        if (dtrRes.isSuccessful()) {
-                            success = true;
-                        }
-                        break;
-                }
-
-                if (success) {
-                    db.syncQueueDao().delete(item);
-                } else {
-                    item.intentos++;
-                    if (item.intentos >= 5) {
-                        item.estado = "ERROR";
-                    } else {
-                        item.estado = "PENDIENTE";
-                    }
-                    db.syncQueueDao().update(item);
-                }
-
+                code = enviar(api, authHeader, item, gson, db);
             } catch (IOException e) {
                 // Error de red, reintentar con el worker completo
                 item.estado = "PENDIENTE";
                 db.syncQueueDao().update(item);
                 return ListenableWorker.Result.retry();
             } catch (Exception e) {
-                // Error fatal en este item
+                code = -1;
+            }
+
+            if (esExito(item, code)) {
+                db.syncQueueDao().delete(item);
+            } else if (code == -1 || esErrorPermanente(code)) {
+                item.estado = "ERROR";
+                db.syncQueueDao().update(item);
+            } else {
                 item.intentos++;
                 item.estado = (item.intentos >= 5) ? "ERROR" : "PENDIENTE";
                 db.syncQueueDao().update(item);
@@ -137,5 +90,51 @@ public class SyncWorker extends Worker {
         }
 
         return ListenableWorker.Result.success();
+    }
+
+    /** Envía un elemento de la cola al servidor y devuelve el código HTTP. */
+    public static int enviar(ApiService api, String authHeader, SyncQueueEntity item, Gson gson, AppDatabase db) throws IOException {
+        switch (item.operacion) {
+            case "CREATE_TARJETA": {
+                TarjetaRequest req = gson.fromJson(item.payload, TarjetaRequest.class);
+                Response<TarjetaResponse> res = api.createTarjeta(authHeader, req).execute();
+                if (res.isSuccessful() && res.body() != null && !res.body().getId().toString().equals(item.localId)) {
+                    // Tarjeta antigua sin id del cliente: sustituir la local por la del servidor
+                    db.tarjetaDao().deleteById(item.localId);
+                    db.tarjetaDao().insertOrReplace(TarjetaEntity.fromResponse(res.body()));
+                }
+                return res.code();
+            }
+            case "DELETE_TARJETA":
+                return api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute().code();
+            case "CREATE_TRANSACCION": {
+                TransaccionRequest req = gson.fromJson(item.payload, TransaccionRequest.class);
+                return api.crearTransaccion(authHeader, req).execute().code();
+            }
+            case "UPDATE_TRANSACCION": {
+                TransaccionUpdatePayload p = gson.fromJson(item.payload, TransaccionUpdatePayload.class);
+                TransaccionUpdate u = new TransaccionUpdate(new BigDecimal(p.monto), p.descripcion, p.fecha);
+                Response<TransaccionResponse> res = api.actualizarTransaccion(authHeader, UUID.fromString(item.localId), u).execute();
+                if (res.isSuccessful() && res.body() != null) {
+                    db.transaccionDao().insertOrReplace(TransaccionEntity.fromResponse(res.body()));
+                }
+                return res.code();
+            }
+            case "DELETE_TRANSACCION":
+                return api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute().code();
+            default:
+                return -1;
+        }
+    }
+
+    /** Un borrado que devuelve 404 cuenta como hecho: ya no existe en el servidor. */
+    public static boolean esExito(SyncQueueEntity item, int code) {
+        if (code >= 200 && code < 300) return true;
+        return code == 404 && item.operacion != null && item.operacion.startsWith("DELETE_");
+    }
+
+    /** Errores 4xx que no se arreglan reintentando (salvo sesión caducada, timeout o exceso de peticiones). */
+    public static boolean esErrorPermanente(int code) {
+        return code >= 400 && code < 500 && code != 401 && code != 408 && code != 429;
     }
 }

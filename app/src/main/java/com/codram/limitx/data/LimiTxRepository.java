@@ -1,5 +1,7 @@
 package com.codram.limitx.data;
 
+import com.codram.limitx.data.sync.SyncWorker;
+
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -128,6 +130,7 @@ public class LimiTxRepository {
 
             db.transaccionDao().insertOrReplace(entity);
             recalcularSaldosTarjeta(entity.tarjetaId);
+            request.setId(localId);
             queueSync("CREATE_TRANSACCION", gson.toJson(request), localId);
 
             mainHandler.post(() -> callback.onSuccess(entity));
@@ -163,6 +166,7 @@ public class LimiTxRepository {
             entity.depositoDisponible = request.getLimiteMensual();
 
             db.tarjetaDao().insertOrReplace(entity);
+            request.setId(localId);
             queueSync("CREATE_TARJETA", gson.toJson(request), localId);
 
             mainHandler.post(() -> callback.onSuccess(entity));
@@ -186,40 +190,35 @@ public class LimiTxRepository {
 
                 // 1. PUSH: Procesar cola de sincronización
                 List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
+                int descartados = 0;
                 for (SyncQueueEntity item : pendientes) {
-                    boolean success = false;
+                    int code;
                     try {
-                        if ("CREATE_TARJETA".equals(item.operacion)) {
-                            TarjetaRequest req = gson.fromJson(item.payload, TarjetaRequest.class);
-                            Response<TarjetaResponse> res = api.createTarjeta(authHeader, req).execute();
-                            if (res.isSuccessful()) success = true;
-                        } else if ("DELETE_TARJETA".equals(item.operacion)) {
-                            Response<Void> res = api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute();
-                            if (res.isSuccessful()) success = true;
-                        } else if ("CREATE_TRANSACCION".equals(item.operacion)) {
-                            TransaccionRequest req = gson.fromJson(item.payload, TransaccionRequest.class);
-                            Response<Void> res = api.crearTransaccion(authHeader, req).execute();
-                            if (res.isSuccessful()) success = true;
-                        } else if ("UPDATE_TRANSACCION".equals(item.operacion)) {
-                            TransaccionUpdatePayload p = gson.fromJson(item.payload, TransaccionUpdatePayload.class);
-                            TransaccionUpdate u = new TransaccionUpdate(new BigDecimal(p.monto), p.descripcion, p.fecha);
-                            Response<TransaccionResponse> res = api.actualizarTransaccion(authHeader, UUID.fromString(item.localId), u).execute();
-                            if (res.isSuccessful()) success = true;
-                        } else if ("DELETE_TRANSACCION".equals(item.operacion)) {
-                            Response<Void> res = api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute();
-                            if (res.isSuccessful()) success = true;
-                        }
-
-                        if (success) {
-                            db.syncQueueDao().delete(item);
-                        } else {
-                            mainHandler.post(() -> callback.onError("Error subiendo cambios. Sincronización abortada."));
-                            return;
-                        }
-                    } catch (Exception e) {
+                        code = SyncWorker.enviar(api, authHeader, item, gson, db);
+                    } catch (java.io.IOException e) {
                         mainHandler.post(() -> callback.onError("Fallo de conexión al subir cambios."));
                         return;
+                    } catch (Exception e) {
+                        // Datos corruptos en la cola: no se pueden enviar nunca
+                        code = -1;
                     }
+
+                    if (SyncWorker.esExito(item, code)) {
+                        db.syncQueueDao().delete(item);
+                    } else if (code == -1 || SyncWorker.esErrorPermanente(code)) {
+                        // El servidor rechaza este cambio (p. ej. 404/405/422): no bloquear el resto
+                        android.util.Log.w("LimiTxSync", "Descartado " + item.operacion + " " + item.localId + " HTTP " + code);
+                        item.estado = "ERROR";
+                        db.syncQueueDao().update(item);
+                        descartados++;
+                    } else {
+                        final int httpCode = code;
+                        mainHandler.post(() -> callback.onError("Error subiendo cambios (HTTP " + httpCode + "). Inténtalo más tarde."));
+                        return;
+                    }
+                }
+                if (descartados > 0) {
+                    android.util.Log.w("LimiTxSync", descartados + " cambios rechazados por el servidor");
                 }
 
                 // 2. CLEAR: Limpiar tablas locales

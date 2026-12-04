@@ -4,6 +4,8 @@ import java.util.UUID;
 import java.math.BigDecimal;
 
 public class TransaccionRequest {
+    // UUID generado en el teléfono; el servidor lo usa como id para que coincidan
+    private String id;
     private UUID tarjeta_id;
     private String tipo;
     private BigDecimal monto;
@@ -21,6 +23,9 @@ public class TransaccionRequest {
         this.afecta_limite = afecta_limite;
         this.fecha = fecha;
     }
+
+    public void setId(String id) { this.id = id; }
+    public String getId() { return id; }
 
     public UUID getTarjetaId() { return tarjeta_id; }
     public String getTipo() { return tipo; }

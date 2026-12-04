@@ -1,6 +1,8 @@
 package com.codram.limitx.data.api;
 
 public class TarjetaRequest {
+    // UUID generado en el teléfono; el servidor lo usa como id para que coincidan
+    private String id;
     private String nombre;
     private String numero;
     private String banco;
@@ -16,6 +18,9 @@ public class TarjetaRequest {
         this.limite_mensual = limite_mensual;
         this.activa = activa;
     }
+
+    public void setId(String id) { this.id = id; }
+    public String getId() { return id; }
 
     // Getters
     public String getNombre() { return nombre; }
