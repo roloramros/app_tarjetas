@@ -129,7 +129,7 @@ public class AddTarjetaBottomSheet extends DialogFragment {
                 limite = 0.0;
             } else {
                 if (moneda.equals("CUP")) {
-                    limite = 120000.0;
+                    limite = 2500000.0;
                 } else if (moneda.equals("MLC")) {
                     limite = 5000.0;
                 }
