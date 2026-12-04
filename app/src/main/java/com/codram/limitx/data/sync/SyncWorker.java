@@ -42,16 +42,32 @@ public class SyncWorker extends Worker {
                 .create();
     }
 
+    /**
+     * Candado compartido con la sincronización manual: así nunca se suben
+     * los mismos cambios dos veces a la vez.
+     */
+    public static final Object SYNC_LOCK = new Object();
+
     @NonNull
     @Override
     public ListenableWorker.Result doWork() {
+        synchronized (SYNC_LOCK) {
+            return subirPendientes();
+        }
+    }
+
+    private ListenableWorker.Result subirPendientes() {
         AppDatabase db = AppDatabase.getInstance(getApplicationContext());
         SessionManager sessionManager = new SessionManager(getApplicationContext());
         String token = sessionManager.getToken();
 
         if (token == null) {
+            // Sin sesión no se puede subir; los cambios siguen en la cola
             return ListenableWorker.Result.failure();
         }
+
+        // Si la app se cerró a mitad de un envío, ese cambio quedó en "ENVIANDO": devolverlo a la cola
+        db.syncQueueDao().reiniciarEnviando();
 
         List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
         if (pendientes.isEmpty()) {
@@ -70,7 +86,7 @@ public class SyncWorker extends Worker {
             try {
                 code = enviar(api, authHeader, item, gson, db);
             } catch (IOException e) {
-                // Error de red, reintentar con el worker completo
+                // Sin conexión: se queda en la cola y WorkManager reintenta cuando haya red
                 item.estado = "PENDIENTE";
                 db.syncQueueDao().update(item);
                 return ListenableWorker.Result.retry();
@@ -81,14 +97,17 @@ public class SyncWorker extends Worker {
             if (esExito(item, code)) {
                 db.syncQueueDao().delete(item);
             } else if (code == -1 || esErrorPermanente(code)) {
+                // El servidor rechaza este cambio para siempre: apartarlo y seguir con el resto
                 todoOk = false;
                 item.estado = "ERROR";
                 db.syncQueueDao().update(item);
             } else {
-                todoOk = false;
+                // Error pasajero (servidor caído, sesión caducada...): no se descarta nunca.
+                // Se para aquí para respetar el orden y se reintenta más tarde, esperando cada vez más.
                 item.intentos++;
-                item.estado = (item.intentos >= 5) ? "ERROR" : "PENDIENTE";
+                item.estado = "PENDIENTE";
                 db.syncQueueDao().update(item);
+                return ListenableWorker.Result.retry();
             }
         }
 

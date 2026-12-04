@@ -1,5 +1,6 @@
 package com.codram.limitx.data;
 
+import com.codram.limitx.data.sync.SyncScheduler;
 import com.codram.limitx.data.sync.SyncWorker;
 
 import android.content.Context;
@@ -184,9 +185,19 @@ public class LimiTxRepository {
 
     public void performFullSync(String token, Callback<Void> callback) {
         executor.execute(() -> {
+            synchronized (SyncWorker.SYNC_LOCK) {
+                performFullSyncBloqueado(token, callback);
+            }
+        });
+    }
+
+    private void performFullSyncBloqueado(String token, Callback<Void> callback) {
             try {
                 ApiService api = ApiClient.getService();
                 String authHeader = "Bearer " + token;
+
+                // 0. Recuperar cambios que se quedaron a medio enviar
+                db.syncQueueDao().reiniciarEnviando();
 
                 // 1. PUSH: Procesar cola de sincronización
                 List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
@@ -253,7 +264,6 @@ public class LimiTxRepository {
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Error general de sincronización: " + e.getMessage()));
             }
-        });
     }
 
     public boolean haySincronizacionPendiente() {
@@ -269,6 +279,8 @@ public class LimiTxRepository {
 
     private void queueSync(String op, String payload, String localId) {
         db.syncQueueDao().insert(new SyncQueueEntity(op, payload, localId));
+        // Subir al servidor en cuanto se pueda (si no hay red, queda en cola hasta que vuelva)
+        SyncScheduler.scheduleSync(context);
     }
 
     private void recalcularSaldosTarjeta(String tarjetaId) {

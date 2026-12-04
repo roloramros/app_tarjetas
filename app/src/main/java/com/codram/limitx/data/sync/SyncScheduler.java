@@ -15,7 +15,11 @@ public class SyncScheduler {
 
     private static final String SYNC_WORK_NAME = "limitx_sync";
 
-    // Llamar cuando el usuario abre la app con red, o cuando se detecta que la red vuelve
+    /**
+     * Pide subir la cola al servidor. Se llama al guardar cada cambio y al abrir la app.
+     * Si no hay internet, WorkManager espera a que vuelva la conexión y lo hace solo,
+     * aunque la app esté cerrada.
+     */
     public static void scheduleSync(Context context) {
         Constraints constraints = new Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -28,7 +32,9 @@ public class SyncScheduler {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
                 SYNC_WORK_NAME,
-                ExistingWorkPolicy.KEEP, // Si ya hay uno en cola, no duplicar
+                // Si ya hay una subida en marcha, esta se encadena detrás para que
+                // también suba el cambio recién guardado
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
                 syncRequest
         );
     }

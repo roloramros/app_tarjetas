@@ -137,6 +137,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Al abrir la app, subir lo que haya quedado pendiente
+        com.codram.limitx.data.sync.SyncScheduler.scheduleSync(this);
         checkSubscription();
         loadTarjetas();
     }

@@ -27,6 +27,10 @@ public interface SyncQueueDao {
     @Query("DELETE FROM sync_queue WHERE localId = :localId")
     void deleteByLocalId(String localId);
 
+    /** Devuelve a la cola los cambios que se quedaron a medio enviar (app cerrada durante el envío). */
+    @Query("UPDATE sync_queue SET estado = 'PENDIENTE' WHERE estado = 'ENVIANDO'")
+    void reiniciarEnviando();
+
     @Query("SELECT COUNT(*) FROM sync_queue WHERE estado = 'PENDIENTE'")
     int countPendientes();
 }
