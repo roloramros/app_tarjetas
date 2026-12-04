@@ -122,6 +122,7 @@ public class MainActivity extends AppCompatActivity {
 
         handleWindowInsets();
         setupAdminMenu();
+        SyncStatusMenu.instalar(this, drawerLayout, navigationView);
     }
 
     @Override
@@ -377,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
             public void onSuccess(Void result) {
                 progress.dismiss();
                 android.widget.Toast.makeText(MainActivity.this, R.string.sync_success, android.widget.Toast.LENGTH_SHORT).show();
+                SyncStatusMenu.actualizar(MainActivity.this, navigationView);
                 loadTarjetas(); // Refrescar UI
             }
 

@@ -25,5 +25,10 @@
             android:id="@+id/nav_sync"
             android:icon="@android:drawable/stat_notify_sync"
             android:title="@string/menu_sync" />
+        <!-- Subtítulo informativo bajo "Sincronizar datos": no se puede pulsar -->
+        <item
+            android:id="@+id/nav_sync_info"
+            android:enabled="false"
+            android:title="@string/sync_last_never" />
     </group>
 </menu>

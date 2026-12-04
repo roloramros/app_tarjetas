@@ -359,6 +359,7 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
         });
 
         setupAdminMenu();
+        SyncStatusMenu.instalar(this, drawerLayout, navigationView);
     }
 
     private void setupAdminMenu() {
@@ -387,6 +388,7 @@ public class SubscriptionExpiredActivity extends AppCompatActivity {
             public void onSuccess(Void result) {
                 progress.dismiss();
                 Toast.makeText(SubscriptionExpiredActivity.this, R.string.sync_success, Toast.LENGTH_SHORT).show();
+                SyncStatusMenu.actualizar(SubscriptionExpiredActivity.this, navigationView);
             }
 
             @Override

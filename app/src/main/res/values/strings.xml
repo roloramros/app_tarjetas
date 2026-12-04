@@ -36,6 +36,8 @@
     <string name="label_saldo_actual">Saldo Actual</string>
 
     <string name="menu_sync">Sincronizar datos</string>
+    <string name="sync_last_never">Última sincronización: nunca</string>
+    <string name="sync_last_format">Última sincronización: %s</string>
     <string name="sync_loading">Sincronizando con el servidor. Por favor, espere...</string>
     <string name="sync_success">Datos sincronizados correctamente</string>
     <string name="sync_error">Error al sincronizar datos: %s</string>

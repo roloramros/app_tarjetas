@@ -60,6 +60,7 @@ public class SyncWorker extends Worker {
 
         ApiService api = ApiClient.getService();
         String authHeader = "Bearer " + token;
+        boolean todoOk = true;
 
         for (SyncQueueEntity item : pendientes) {
             item.estado = "ENVIANDO";
@@ -80,15 +81,21 @@ public class SyncWorker extends Worker {
             if (esExito(item, code)) {
                 db.syncQueueDao().delete(item);
             } else if (code == -1 || esErrorPermanente(code)) {
+                todoOk = false;
                 item.estado = "ERROR";
                 db.syncQueueDao().update(item);
             } else {
+                todoOk = false;
                 item.intentos++;
                 item.estado = (item.intentos >= 5) ? "ERROR" : "PENDIENTE";
                 db.syncQueueDao().update(item);
             }
         }
 
+        if (todoOk) {
+            // Todos los cambios pendientes llegaron al servidor
+            sessionManager.saveLastSync(System.currentTimeMillis());
+        }
         return ListenableWorker.Result.success();
     }
 

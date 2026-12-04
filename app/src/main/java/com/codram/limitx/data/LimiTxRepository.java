@@ -247,6 +247,7 @@ public class LimiTxRepository {
                     return;
                 }
 
+                new SessionManager(context).saveLastSync(System.currentTimeMillis());
                 mainHandler.post(() -> callback.onSuccess(null));
 
             } catch (Exception e) {

@@ -12,6 +12,7 @@ public class SessionManager {
     private static final String KEY_SUBSCRIPTION_ACTIVE = "subscription_active";
     private static final String KEY_PHONE_NUMBER = "phone_number";
     private static final String KEY_SUBSCRIPTION_UNTIL = "subscription_until";
+    private static final String KEY_LAST_SYNC = "last_sync_ok";
 
     private SharedPreferences prefs;
 
@@ -86,5 +87,15 @@ public class SessionManager {
             return isSubscriptionActive();
         }
         return System.currentTimeMillis() < until;
+    }
+
+    /** Guarda la fecha/hora (ms) de la última sincronización exitosa con el servidor. */
+    public void saveLastSync(long timestampMs) {
+        prefs.edit().putLong(KEY_LAST_SYNC, timestampMs).apply();
+    }
+
+    /** Fecha/hora (ms) de la última sincronización exitosa, o 0 si nunca se ha sincronizado. */
+    public long getLastSync() {
+        return prefs.getLong(KEY_LAST_SYNC, 0L);
     }
 }

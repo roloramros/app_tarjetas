@@ -92,6 +92,7 @@ public class AdminUsuariosActivity extends AppCompatActivity {
                 drawerLayout.closeDrawer(GravityCompat.START);
                 return true;
             });
+            SyncStatusMenu.instalar(this, drawerLayout, navigationView);
 
             spinnerUsuarios = findViewById(R.id.spinnerUsuarios);
             layoutUserInfo = findViewById(R.id.layoutUserInfo);
