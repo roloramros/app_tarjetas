@@ -134,11 +134,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     
+    /** Cuando termina una sincronización en segundo plano: refrescar pantalla y avisar de rechazos. */
+    private final Runnable alSincronizar = () -> {
+        loadTarjetas();
+        SyncStatusMenu.actualizar(this, navigationView);
+        RechazosDialog.mostrarSiHay(this, repository);
+    };
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        com.codram.limitx.data.sync.SyncEventos.quitar(alSincronizar);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        // Al abrir la app, subir lo que haya quedado pendiente
+        // Al abrir la app: subir lo pendiente y bajar lo nuevo del servidor,
+        // y dejar programada la sincronización cada 15 minutos
         com.codram.limitx.data.sync.SyncScheduler.scheduleSync(this);
+        com.codram.limitx.data.sync.SyncScheduler.schedulePeriodicSync(this);
+        com.codram.limitx.data.sync.SyncEventos.registrar(alSincronizar);
+        RechazosDialog.mostrarSiHay(this, repository);
         checkSubscription();
         loadTarjetas();
     }

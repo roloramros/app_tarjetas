@@ -211,6 +211,7 @@ public class LimiTxRepository {
                         return;
                     } catch (Exception e) {
                         // Datos corruptos en la cola: no se pueden enviar nunca
+                        item.errorDetalle = "Los datos guardados en el teléfono están dañados";
                         code = -1;
                     }
 
@@ -232,38 +233,45 @@ public class LimiTxRepository {
                     android.util.Log.w("LimiTxSync", descartados + " cambios rechazados por el servidor");
                 }
 
-                // 2. CLEAR: Limpiar tablas locales
-                db.tarjetaDao().deleteAll();
-                db.transaccionDao().deleteAll();
-
-                // 3. PULL: Descargar todo del servidor
-                Response<List<TarjetaResponse>> cardsRes = api.getTarjetas(authHeader).execute();
-                if (cardsRes.isSuccessful() && cardsRes.body() != null) {
-                    for (TarjetaResponse tRes : cardsRes.body()) {
-                        TarjetaEntity tEntity = TarjetaEntity.fromResponse(tRes);
-                        db.tarjetaDao().insertOrReplace(tEntity);
-
-                        // Descargar transacciones de esta tarjeta
-                        Response<List<TransaccionResponse>> txsRes = api.getTransacciones(authHeader, tRes.getId()).execute();
-                        if (txsRes.isSuccessful() && txsRes.body() != null) {
-                            for (TransaccionResponse txRes : txsRes.body()) {
-                                db.transaccionDao().insertOrReplace(TransaccionEntity.fromResponse(txRes));
-                            }
-                        }
-                        // Recalcular saldos localmente
-                        recalcularSaldosTarjeta(tEntity.id);
-                    }
-                } else {
-                    mainHandler.post(() -> callback.onError("Error descargando datos del servidor."));
+                // 2. PULL: bajar todo del servidor (si falla, el teléfono se queda como estaba)
+                try {
+                    LimiTxRepository.descargarDelServidor(api, authHeader, db);
+                } catch (java.io.IOException e) {
+                    mainHandler.post(() -> callback.onError("No se pudieron bajar los datos del servidor. Tus datos en el teléfono no se han tocado.\n\n" + e.getMessage()));
                     return;
                 }
 
                 new SessionManager(context).saveLastSync(System.currentTimeMillis());
+                com.codram.limitx.data.sync.SyncEventos.notificar();
                 mainHandler.post(() -> callback.onSuccess(null));
 
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Error general de sincronización: " + e.getMessage()));
             }
+    }
+
+    /** Cambios que el servidor rechazó y aún no se le han enseñado/resuelto al usuario. */
+    public void obtenerRechazados(Callback<List<SyncQueueEntity>> callback) {
+        executor.execute(() -> {
+            List<SyncQueueEntity> lista = db.syncQueueDao().getRechazados();
+            mainHandler.post(() -> callback.onSuccess(lista));
+        });
+    }
+
+    /** Olvida los cambios rechazados; la próxima sincronización deja el teléfono igual que el servidor. */
+    public void descartarRechazados() {
+        executor.execute(() -> {
+            db.syncQueueDao().deleteRechazados();
+            SyncScheduler.scheduleSync(context);
+        });
+    }
+
+    /** Vuelve a poner en cola los cambios rechazados para intentarlo otra vez. */
+    public void reintentarRechazados() {
+        executor.execute(() -> {
+            db.syncQueueDao().reintentarRechazados();
+            SyncScheduler.scheduleSync(context);
+        });
     }
 
     public boolean haySincronizacionPendiente() {
@@ -284,6 +292,55 @@ public class LimiTxRepository {
     }
 
     private void recalcularSaldosTarjeta(String tarjetaId) {
+        recalcularSaldosTarjeta(db, tarjetaId);
+    }
+
+    /**
+     * Baja del servidor todas las tarjetas y movimientos y sustituye los del teléfono.
+     * Primero lo descarga todo a memoria: si la conexión se corta a mitad, lanza
+     * IOException y el teléfono se queda exactamente como estaba.
+     * Si hay cambios locales que aún no se han subido, no toca nada para no perderlos
+     * (devuelve false y se bajará en la próxima sincronización).
+     */
+    public static boolean descargarDelServidor(ApiService api, String authHeader, AppDatabase db) throws java.io.IOException {
+        Response<List<TarjetaResponse>> cardsRes = api.getTarjetas(authHeader).execute();
+        if (!cardsRes.isSuccessful() || cardsRes.body() == null) {
+            throw new java.io.IOException("Error descargando tarjetas (HTTP " + cardsRes.code() + ")");
+        }
+        List<TarjetaEntity> tarjetas = new java.util.ArrayList<>();
+        List<TransaccionEntity> transacciones = new java.util.ArrayList<>();
+        for (TarjetaResponse tRes : cardsRes.body()) {
+            tarjetas.add(TarjetaEntity.fromResponse(tRes));
+            Response<List<TransaccionResponse>> txsRes = api.getTransacciones(authHeader, tRes.getId()).execute();
+            if (!txsRes.isSuccessful() || txsRes.body() == null) {
+                throw new java.io.IOException("Error descargando movimientos (HTTP " + txsRes.code() + ")");
+            }
+            for (TransaccionResponse txRes : txsRes.body()) {
+                transacciones.add(TransaccionEntity.fromResponse(txRes));
+            }
+        }
+
+        // Sustituir todo de una vez: o se aplica entero o no se aplica nada
+        return db.runInTransaction(() -> {
+            if (db.syncQueueDao().countSinSubir() > 0) {
+                return false;
+            }
+            db.tarjetaDao().deleteAll();
+            db.transaccionDao().deleteAll();
+            for (TarjetaEntity t : tarjetas) {
+                db.tarjetaDao().insertOrReplace(t);
+            }
+            for (TransaccionEntity tx : transacciones) {
+                db.transaccionDao().insertOrReplace(tx);
+            }
+            for (TarjetaEntity t : tarjetas) {
+                recalcularSaldosTarjeta(db, t.id);
+            }
+            return true;
+        });
+    }
+
+    private static void recalcularSaldosTarjeta(AppDatabase db, String tarjetaId) {
         TarjetaEntity tarjeta = db.tarjetaDao().getById(tarjetaId);
         if (tarjeta == null) return;
 

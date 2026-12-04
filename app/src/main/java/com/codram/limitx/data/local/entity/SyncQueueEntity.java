@@ -15,6 +15,7 @@ public class SyncQueueEntity {
     public String estado; // "PENDIENTE", "ENVIANDO", "ERROR"
     public int intentos;
     public long creadoEn; // timestamp en milisegundos
+    public String errorDetalle; // motivo dado por el servidor cuando rechaza el cambio (estado ERROR)
 
     public SyncQueueEntity() {}
 

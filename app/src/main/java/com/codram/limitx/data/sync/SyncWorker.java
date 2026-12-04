@@ -7,6 +7,7 @@ import androidx.work.ListenableWorker;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import com.codram.limitx.data.LimiTxRepository;
 import com.codram.limitx.data.SessionManager;
 import com.codram.limitx.data.api.ApiClient;
 import com.codram.limitx.data.api.ApiService;
@@ -69,17 +70,15 @@ public class SyncWorker extends Worker {
         // Si la app se cerró a mitad de un envío, ese cambio quedó en "ENVIANDO": devolverlo a la cola
         db.syncQueueDao().reiniciarEnviando();
 
-        List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
-        if (pendientes.isEmpty()) {
-            return ListenableWorker.Result.success();
-        }
-
         ApiService api = ApiClient.getService();
         String authHeader = "Bearer " + token;
-        boolean todoOk = true;
+        boolean hayRechazos = false;
 
+        // 1. SUBIR los cambios hechos en este teléfono, en orden
+        List<SyncQueueEntity> pendientes = db.syncQueueDao().getPendientes();
         for (SyncQueueEntity item : pendientes) {
             item.estado = "ENVIANDO";
+            item.errorDetalle = null;
             db.syncQueueDao().update(item);
 
             int code;
@@ -91,14 +90,15 @@ public class SyncWorker extends Worker {
                 db.syncQueueDao().update(item);
                 return ListenableWorker.Result.retry();
             } catch (Exception e) {
+                item.errorDetalle = "Los datos guardados en el teléfono están dañados";
                 code = -1;
             }
 
             if (esExito(item, code)) {
                 db.syncQueueDao().delete(item);
             } else if (code == -1 || esErrorPermanente(code)) {
-                // El servidor rechaza este cambio para siempre: apartarlo y seguir con el resto
-                todoOk = false;
+                // El servidor rechaza este cambio para siempre: apartarlo (se avisa al usuario) y seguir
+                hayRechazos = true;
                 item.estado = "ERROR";
                 db.syncQueueDao().update(item);
             } else {
@@ -111,10 +111,20 @@ public class SyncWorker extends Worker {
             }
         }
 
-        if (todoOk) {
-            // Todos los cambios pendientes llegaron al servidor
+        // 2. BAJAR lo que haya en el servidor (p. ej. cambios hechos desde otro teléfono)
+        boolean descargado;
+        try {
+            descargado = LimiTxRepository.descargarDelServidor(api, authHeader, db);
+        } catch (IOException e) {
+            if (hayRechazos) SyncEventos.notificar();
+            return ListenableWorker.Result.retry();
+        }
+
+        if (descargado) {
             sessionManager.saveLastSync(System.currentTimeMillis());
         }
+        // Avisar a la pantalla abierta: refrescar datos y enseñar rechazos si los hay
+        SyncEventos.notificar();
         return ListenableWorker.Result.success();
     }
 
@@ -129,13 +139,13 @@ public class SyncWorker extends Worker {
                     db.tarjetaDao().deleteById(item.localId);
                     db.tarjetaDao().insertOrReplace(TarjetaEntity.fromResponse(res.body()));
                 }
-                return res.code();
+                return codigo(item, res);
             }
             case "DELETE_TARJETA":
-                return api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute().code();
+                return codigo(item, api.eliminarTarjeta(authHeader, UUID.fromString(item.payload)).execute());
             case "CREATE_TRANSACCION": {
                 TransaccionRequest req = gson.fromJson(item.payload, TransaccionRequest.class);
-                return api.crearTransaccion(authHeader, req).execute().code();
+                return codigo(item, api.crearTransaccion(authHeader, req).execute());
             }
             case "UPDATE_TRANSACCION": {
                 TransaccionUpdatePayload p = gson.fromJson(item.payload, TransaccionUpdatePayload.class);
@@ -144,13 +154,42 @@ public class SyncWorker extends Worker {
                 if (res.isSuccessful() && res.body() != null) {
                     db.transaccionDao().insertOrReplace(TransaccionEntity.fromResponse(res.body()));
                 }
-                return res.code();
+                return codigo(item, res);
             }
             case "DELETE_TRANSACCION":
-                return api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute().code();
+                return codigo(item, api.eliminarTransaccion(authHeader, UUID.fromString(item.payload)).execute());
             default:
+                item.errorDetalle = "Operación desconocida";
                 return -1;
         }
+    }
+
+    /** Devuelve el código HTTP y, si el servidor rechazó el cambio, guarda su motivo en el item. */
+    private static int codigo(SyncQueueEntity item, Response<?> res) {
+        if (!res.isSuccessful()) {
+            item.errorDetalle = leerMotivo(res);
+        }
+        return res.code();
+    }
+
+    private static String leerMotivo(Response<?> res) {
+        String motivo = "Error " + res.code();
+        try (okhttp3.ResponseBody body = res.errorBody()) {
+            if (body == null) return motivo;
+            com.google.gson.JsonElement json = new com.google.gson.JsonParser().parse(body.string());
+            if (json.isJsonObject() && json.getAsJsonObject().has("detail")) {
+                com.google.gson.JsonElement detail = json.getAsJsonObject().get("detail");
+                if (detail.isJsonPrimitive()) {
+                    return detail.getAsString();
+                }
+                if (res.code() == 422) {
+                    return "Los datos no son válidos para el servidor";
+                }
+            }
+        } catch (Exception ignored) {
+            // Cuerpo vacío o no es JSON: nos quedamos con el código
+        }
+        return motivo;
     }
 
     /** Un borrado que devuelve 404 cuenta como hecho: ya no existe en el servidor. */

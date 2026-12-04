@@ -31,6 +31,20 @@ public interface SyncQueueDao {
     @Query("UPDATE sync_queue SET estado = 'PENDIENTE' WHERE estado = 'ENVIANDO'")
     void reiniciarEnviando();
 
+    /** Cambios que el servidor rechazó y que hay que enseñar al usuario. */
+    @Query("SELECT * FROM sync_queue WHERE estado = 'ERROR' ORDER BY creadoEn ASC")
+    List<SyncQueueEntity> getRechazados();
+
+    @Query("DELETE FROM sync_queue WHERE estado = 'ERROR'")
+    void deleteRechazados();
+
+    @Query("UPDATE sync_queue SET estado = 'PENDIENTE', errorDetalle = NULL, intentos = 0 WHERE estado = 'ERROR'")
+    void reintentarRechazados();
+
+    /** Cambios que aún no han llegado al servidor (en cola o enviándose). */
+    @Query("SELECT COUNT(*) FROM sync_queue WHERE estado IN ('PENDIENTE', 'ENVIANDO')")
+    int countSinSubir();
+
     @Query("SELECT COUNT(*) FROM sync_queue WHERE estado = 'PENDIENTE'")
     int countPendientes();
 }
