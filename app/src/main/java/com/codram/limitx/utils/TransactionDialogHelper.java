@@ -68,13 +68,17 @@ public class TransactionDialogHelper {
             .setTitle(tipo + ": " + tarjetaNombre)
             .setView(dialogView)
             .setPositiveButton("Aceptar", (dialog, which) -> {
-                String montoStr = etMonto.getText().toString();
+                String montoStr = etMonto.getText() != null ? etMonto.getText().toString().trim() : "";
                 if (montoStr.isEmpty()) {
                     Toast.makeText(context, "El monto es obligatorio", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
-                BigDecimal monto = new BigDecimal(montoStr);
+                BigDecimal monto = MoneyUtils.parse(montoStr);
+                if (monto == null || monto.signum() <= 0) {
+                    Toast.makeText(context, "Monto inválido", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 String tipoApi = (tipo.equalsIgnoreCase("Depósito") || tipo.equalsIgnoreCase("Entrada")) ? "entrada" : "salida";
                 
                 TransaccionRequest request = new TransaccionRequest(

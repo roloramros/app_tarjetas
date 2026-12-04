@@ -47,6 +47,7 @@ public class HistorialActivity extends AppCompatActivity {
     private LimiTxRepository repository;
     private UUID tarjetaId;
     private String tarjetaNombre;
+    private String tarjetaMoneda;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,6 +108,7 @@ public class HistorialActivity extends AppCompatActivity {
             
             double saldoInicial = getIntent().getDoubleExtra("TARJETA_SALDO", 0.0);
             String monedaInicial = getIntent().getStringExtra("TARJETA_MONEDA");
+            tarjetaMoneda = monedaInicial;
             actualizarVistaSaldo(saldoInicial, monedaInicial);
             
             cargarTransacciones(tarjetaId);
@@ -117,22 +119,8 @@ public class HistorialActivity extends AppCompatActivity {
         if (tvSaldoActual == null) return;
         
         String monedaStr = (moneda != null ? moneda : "");
-        try {
-            java.text.NumberFormat nf = java.text.NumberFormat.getNumberInstance(Locale.US);
-            if (nf instanceof java.text.DecimalFormat) {
-                java.text.DecimalFormat df = (java.text.DecimalFormat) nf;
-                java.text.DecimalFormatSymbols symbols = df.getDecimalFormatSymbols();
-                symbols.setGroupingSeparator(' ');
-                df.setDecimalFormatSymbols(symbols);
-                df.setMaximumFractionDigits(0);
-                String formatted = df.format(saldo);
-                tvSaldoActual.setText(formatted + " " + monedaStr);
-            } else {
-                tvSaldoActual.setText(String.format(Locale.US, "%.0f %s", saldo, monedaStr));
-            }
-        } catch (Exception e) {
-            tvSaldoActual.setText(String.format(Locale.US, "%.0f %s", saldo, monedaStr));
-        }
+        if (moneda != null) tarjetaMoneda = moneda;
+        tvSaldoActual.setText(com.codram.limitx.utils.MoneyUtils.format(saldo, monedaStr) + " " + monedaStr);
     }
 
     private void cargarSaldoTarjeta(UUID tarjetaId) {
@@ -174,8 +162,8 @@ public class HistorialActivity extends AppCompatActivity {
                     }
                 }
                 android.util.Log.d("LimiTxDebug", "Entradas: " + entradas.size() + ", Salidas: " + salidas.size());
-                rvEntradas.setAdapter(new TransaccionesAdapter(entradas, t -> mostrarDialogoEdicion(t, tarjetaId)));
-                rvSalidas.setAdapter(new TransaccionesAdapter(salidas, t -> mostrarDialogoEdicion(t, tarjetaId)));
+                rvEntradas.setAdapter(new TransaccionesAdapter(entradas, tarjetaMoneda, t -> mostrarDialogoEdicion(t, tarjetaId)));
+                rvSalidas.setAdapter(new TransaccionesAdapter(salidas, tarjetaMoneda, t -> mostrarDialogoEdicion(t, tarjetaId)));
             }
 
             @Override
@@ -222,7 +210,11 @@ public class HistorialActivity extends AppCompatActivity {
                 .setView(dialogView)
                 .setPositiveButton("Guardar", (dialog, which) -> {
                     try {
-                        BigDecimal monto = new BigDecimal(etMonto.getText().toString().trim());
+                        BigDecimal monto = com.codram.limitx.utils.MoneyUtils.parse(etMonto.getText().toString());
+                        if (monto == null || monto.signum() <= 0) {
+                            Toast.makeText(this, "Monto inválido", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
                         String descripcion = etDescripcion.getText().toString().trim();
                         TransaccionUpdate update = new TransaccionUpdate(monto, descripcion, fechaSeleccionada[0]);
                         

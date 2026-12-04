@@ -25,23 +25,16 @@ public class TransaccionesAdapter extends RecyclerView.Adapter<TransaccionesAdap
     private OnItemClickListener listener;
     private final DateTimeFormatter inputFormatter = DateTimeFormatter.ISO_DATE_TIME;
     private final DateTimeFormatter outputFormatter = DateTimeFormatter.ofPattern("dd/MM");
-    private final java.text.DecimalFormat numberFormat;
+    private final String moneda;
 
     public TransaccionesAdapter(List<TransaccionEntity> transacciones, OnItemClickListener listener) {
+        this(transacciones, null, listener);
+    }
+
+    public TransaccionesAdapter(List<TransaccionEntity> transacciones, String moneda, OnItemClickListener listener) {
         this.transacciones = transacciones;
+        this.moneda = moneda;
         this.listener = listener;
-        
-        java.text.NumberFormat nf = java.text.NumberFormat.getNumberInstance(Locale.US);
-        if (nf instanceof java.text.DecimalFormat) {
-            this.numberFormat = (java.text.DecimalFormat) nf;
-            java.text.DecimalFormatSymbols symbols = numberFormat.getDecimalFormatSymbols();
-            symbols.setGroupingSeparator(' ');
-            numberFormat.setDecimalFormatSymbols(symbols);
-            numberFormat.setMaximumFractionDigits(0);
-        } else {
-            // Fallback if not DecimalFormat
-            this.numberFormat = null;
-        }
     }
 
     @NonNull
@@ -71,10 +64,10 @@ public class TransaccionesAdapter extends RecyclerView.Adapter<TransaccionesAdap
 
         // Formatear monto
         String montoFormateado;
-        if (numberFormat != null) {
-            montoFormateado = numberFormat.format(new BigDecimal(t.monto));
-        } else {
-            montoFormateado = String.format(Locale.US, "%.0f", new BigDecimal(t.monto).doubleValue());
+        try {
+            montoFormateado = com.codram.limitx.utils.MoneyUtils.format(new BigDecimal(t.monto), moneda);
+        } catch (Exception e) {
+            montoFormateado = t.monto;
         }
 
         holder.tvMonto.setText(montoFormateado);

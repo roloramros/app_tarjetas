@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.codram.limitx.data.LimiTxRepository;
 import com.codram.limitx.data.SessionManager;
 import com.codram.limitx.data.local.entity.TarjetaEntity;
+import com.codram.limitx.utils.MoneyUtils;
 import com.codram.limitx.utils.QRUtils;
 import com.codram.limitx.utils.TransactionDialogHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -185,25 +186,19 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
 
             tvCardNumber.setText(obfuscateCardNumber(tarjeta.numero));
 
-            java.text.DecimalFormat df = (java.text.DecimalFormat) java.text.NumberFormat.getNumberInstance(Locale.US);
-            java.text.DecimalFormatSymbols symbols = df.getDecimalFormatSymbols();
-            symbols.setGroupingSeparator(' ');
-            df.setDecimalFormatSymbols(symbols);
-            df.setMaximumFractionDigits(0);
-
             String moneda = tarjeta.moneda;
             Context context = itemView.getContext();
-            tvSaldoTarjeta.setText(context.getString(R.string.saldo_tarjeta_label) + df.format(tarjeta.saldoTarjeta) + " " + moneda);
+            tvSaldoTarjeta.setText(context.getString(R.string.saldo_tarjeta_label) + MoneyUtils.format(tarjeta.saldoTarjeta, moneda) + " " + moneda);
             tvSaldoTarjeta.setTextColor(Color.BLACK);
 
             double extraccion = tarjeta.extraccionDisponible;
             double deposito = tarjeta.depositoDisponible;
 
-            String extraccionText = df.format(extraccion);
-            String depositoText = df.format(deposito);
+            String extraccionText = MoneyUtils.format(extraccion, moneda);
+            String depositoText = MoneyUtils.format(deposito, moneda);
 
             if (deposito < 0) {
-                extraccionText += " (" + df.format(Math.abs(deposito)) + ")";
+                extraccionText += " (" + MoneyUtils.format(Math.abs(deposito), moneda) + ")";
                 depositoText = "0";
             }
 
@@ -235,6 +230,8 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
         etSaldoReal.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
         );
+        // Permitir coma o punto como separador decimal en cualquier teclado
+        etSaldoReal.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.,-"));
         etSaldoReal.setHint("Saldo real en la tarjeta");
         int padding = (int) (16 * context.getResources().getDisplayMetrics().density);
         etSaldoReal.setPadding(padding, padding, padding, padding);
@@ -243,8 +240,8 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
                 .setTitle("Ajustar saldo — " + tarjeta.nombre)
                 .setMessage(String.format(
                         java.util.Locale.US,
-                        "Saldo actual en la app: %.0f %s\n\nEscribe el saldo real que tienes en la tarjeta:",
-                        tarjeta.saldoTarjeta, tarjeta.moneda))
+                        "Saldo actual en la app: %s %s\n\nEscribe el saldo real que tienes en la tarjeta:",
+                        MoneyUtils.format(tarjeta.saldoTarjeta, tarjeta.moneda), tarjeta.moneda))
                 .setView(etSaldoReal)
                 .setPositiveButton("Ajustar", (dialog, which) -> {
                     String input = etSaldoReal.getText().toString().trim();
@@ -253,29 +250,28 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
                         return;
                     }
 
-                    double saldoReal;
-                    try {
-                        saldoReal = Double.parseDouble(input);
-                    } catch (NumberFormatException e) {
+                    java.math.BigDecimal saldoReal = MoneyUtils.parse(input);
+                    if (saldoReal == null) {
                         Toast.makeText(context, "Monto inválido", Toast.LENGTH_SHORT).show();
                         return;
                     }
 
-                    double diferencia = saldoReal - tarjeta.saldoTarjeta;
+                    java.math.BigDecimal diferencia = saldoReal.subtract(
+                            java.math.BigDecimal.valueOf(tarjeta.saldoTarjeta).setScale(2, java.math.RoundingMode.HALF_UP));
 
-                    if (Math.abs(diferencia) < 0.01) {
+                    if (diferencia.signum() == 0) {
                         Toast.makeText(context, "El saldo ya es correcto", Toast.LENGTH_SHORT).show();
                         return;
                     }
 
-                    String tipo = diferencia > 0 ? "entrada" : "salida";
-                    double monto = Math.abs(diferencia);
+                    String tipo = diferencia.signum() > 0 ? "entrada" : "salida";
+                    java.math.BigDecimal monto = diferencia.abs();
 
                     // Construir TransaccionRequest usando el constructor
                     com.codram.limitx.data.api.TransaccionRequest request = new com.codram.limitx.data.api.TransaccionRequest(
                             java.util.UUID.fromString(tarjeta.id),
                             tipo,
-                            new java.math.BigDecimal(monto).setScale(2, java.math.RoundingMode.HALF_UP),
+                            monto,
                             "Ajuste de saldo",
                             "ajuste",
                             false,
@@ -289,8 +285,7 @@ public class TarjetasAdapter extends RecyclerView.Adapter<TarjetasAdapter.Tarjet
                                 @Override
                                 public void onSuccess(com.codram.limitx.data.local.entity.TransaccionEntity result) {
                                     Toast.makeText(context,
-                                            String.format(java.util.Locale.US,
-                                                    "Saldo ajustado a %.0f %s", saldoReal, tarjeta.moneda),
+                                            "Saldo ajustado a " + MoneyUtils.format(saldoReal, tarjeta.moneda) + " " + tarjeta.moneda,
                                             Toast.LENGTH_SHORT).show();
                                     if (transactionListener != null) transactionListener.onTransactionAdded();
                                 }

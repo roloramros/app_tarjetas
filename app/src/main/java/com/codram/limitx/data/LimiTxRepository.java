@@ -277,20 +277,25 @@ public class LimiTxRepository {
 
         List<TransaccionEntity> transacciones = db.transaccionDao().getByTarjeta(tarjetaId);
         
-        double saldoTotal = 0;
-        double consumoMesActual = 0;
+        java.math.BigDecimal saldoTotal = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal consumoMesActual = java.math.BigDecimal.ZERO;
 
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int yearActual = cal.get(java.util.Calendar.YEAR);
         int monthActual = cal.get(java.util.Calendar.MONTH);
 
         for (TransaccionEntity tx : transacciones) {
-            double monto = Double.parseDouble(tx.monto);
-            
+            java.math.BigDecimal monto;
+            try {
+                monto = new java.math.BigDecimal(tx.monto);
+            } catch (Exception e) {
+                continue;
+            }
+
             if ("entrada".equalsIgnoreCase(tx.tipo)) {
-                saldoTotal += monto;
+                saldoTotal = saldoTotal.add(monto);
             } else {
-                saldoTotal -= monto;
+                saldoTotal = saldoTotal.subtract(monto);
             }
 
             if ("salida".equalsIgnoreCase(tx.tipo) && tx.afecta_limite) {
@@ -300,15 +305,18 @@ public class LimiTxRepository {
                     int txMonth = Integer.parseInt(parts[1]) - 1;
                     
                     if (txYear == yearActual && txMonth == monthActual) {
-                        consumoMesActual += monto;
+                        consumoMesActual = consumoMesActual.add(monto);
                     }
                 } catch (Exception ignored) {}
             }
         }
 
-        tarjeta.saldoTarjeta = saldoTotal;
-        tarjeta.extraccionDisponible = tarjeta.limiteMensual - consumoMesActual;
-        tarjeta.depositoDisponible = tarjeta.limiteMensual - saldoTotal - consumoMesActual;
+        java.math.BigDecimal limite = java.math.BigDecimal.valueOf(tarjeta.limiteMensual);
+        tarjeta.saldoTarjeta = saldoTotal.setScale(2, java.math.RoundingMode.HALF_UP).doubleValue();
+        tarjeta.extraccionDisponible = limite.subtract(consumoMesActual)
+                .setScale(2, java.math.RoundingMode.HALF_UP).doubleValue();
+        tarjeta.depositoDisponible = limite.subtract(saldoTotal).subtract(consumoMesActual)
+                .setScale(2, java.math.RoundingMode.HALF_UP).doubleValue();
 
         db.tarjetaDao().insertOrReplace(tarjeta);
     }

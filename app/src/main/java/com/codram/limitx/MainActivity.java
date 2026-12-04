@@ -188,22 +188,16 @@ public class MainActivity extends AppCompatActivity {
         else if (position == 1) monedaFiltro = "USD";
         else monedaFiltro = "MLC";
 
-        double total = 0;
+        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
         if (listaTarjetasOriginal != null) {
             for (TarjetaEntity tarjeta : listaTarjetasOriginal) {
                 if (tarjeta != null && monedaFiltro.equals(tarjeta.moneda)) {
-                    total += tarjeta.saldoTarjeta;
+                    total = total.add(java.math.BigDecimal.valueOf(tarjeta.saldoTarjeta));
                 }
             }
         }
 
-        DecimalFormat df = (DecimalFormat) NumberFormat.getNumberInstance(Locale.US);
-        DecimalFormatSymbols symbols = df.getDecimalFormatSymbols();
-        symbols.setGroupingSeparator(' ');
-        df.setDecimalFormatSymbols(symbols);
-        df.setMaximumFractionDigits(0);
-
-        tvSaldoTotal.setText("Total " + monedaFiltro + ": $" + df.format(total));
+        tvSaldoTotal.setText("Total " + monedaFiltro + ": $" + com.codram.limitx.utils.MoneyUtils.format(total, monedaFiltro));
     }
 
     private void ordenarTarjetas(String criterio) {

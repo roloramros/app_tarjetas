@@ -265,8 +265,8 @@ public class HistorialCompletoActivity extends AppCompatActivity {
         entradas.clear(); entradas.addAll(ents);
         salidas.clear();  salidas.addAll(sals);
 
-        rvEntradas.setAdapter(new TransaccionesAdapter(entradas, null)); // Solo lectura, sin click de edición
-        rvSalidas.setAdapter(new TransaccionesAdapter(salidas, null));
+        rvEntradas.setAdapter(new TransaccionesAdapter(entradas, tarjetaSeleccionada != null ? tarjetaSeleccionada.moneda : null, null)); // Solo lectura, sin click de edición
+        rvSalidas.setAdapter(new TransaccionesAdapter(salidas, tarjetaSeleccionada != null ? tarjetaSeleccionada.moneda : null, null));
 
         // Calcular totales
         BigDecimal totalEnt = BigDecimal.ZERO;
@@ -283,11 +283,11 @@ public class HistorialCompletoActivity extends AppCompatActivity {
         String moneda = "";
         if (tarjetaSeleccionada != null) moneda = tarjetaSeleccionada.moneda;
 
-        tvTotalDepositos.setText("Depósitos: " + numberFormat.format(totalEnt) + (moneda.isEmpty() ? "" : " " + moneda));
-        tvTotalExtracciones.setText("Extracciones: " + numberFormat.format(totalSal) + (moneda.isEmpty() ? "" : " " + moneda));
+        tvTotalDepositos.setText("Depósitos: " + com.codram.limitx.utils.MoneyUtils.format(totalEnt, moneda) + (moneda.isEmpty() ? "" : " " + moneda));
+        tvTotalExtracciones.setText("Extracciones: " + com.codram.limitx.utils.MoneyUtils.format(totalSal, moneda) + (moneda.isEmpty() ? "" : " " + moneda));
 
         String signo = balance.compareTo(BigDecimal.ZERO) >= 0 ? "+" : "";
-        tvBalanceMes.setText("Balance: " + signo + numberFormat.format(balance) + (moneda.isEmpty() ? "" : " " + moneda));
+        tvBalanceMes.setText("Balance: " + signo + com.codram.limitx.utils.MoneyUtils.format(balance, moneda) + (moneda.isEmpty() ? "" : " " + moneda));
 
         int colorBalance = balance.compareTo(BigDecimal.ZERO) >= 0
             ? android.graphics.Color.parseColor("#2E7D32")
